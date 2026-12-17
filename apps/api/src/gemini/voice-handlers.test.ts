@@ -89,3 +89,98 @@ describe("Gemini voice handlers", () => {
   });
 
 });
+
+
+describe("localized mission dialogue", () => {
+  it.each(["en", "fr"] as const)("starts the %s briefing with the correct keypad clue", async (language) => {
+    const engine = new GameEngine({
+      rules: { airlockSequence: "1973", powerCoreAnswer: "NOVA-7", navigationAnswer: "VEGA" },
+      createId: () => "localized-voice"
+    });
+    const dialogue = {
+      beginSession: vi.fn().mockResolvedValue(undefined),
+      respond: vi.fn().mockResolvedValue(undefined),
+      interrupt: vi.fn(),
+      endSession: vi.fn()
+    } as unknown as GeminiDialogue;
+    const handlers = createGeminiVoiceHandlers({ engine, dialogue });
+    const sendText = vi.fn();
+    try {
+      await engine.createSession();
+      await engine.selectLanguage("localized-voice", language);
+      await handlers.onLanguageSelected?.({
+        sessionId: "localized-voice", callSid: "CA-LOCAL", language, sendText
+      });
+      const opening = vi.mocked(dialogue.beginSession).mock.calls[0]?.[0];
+      expect(opening?.openingPrompt).toContain(language === "en" ? "OXYGEN, AIRLOCK" : "OXYGENE, SAS");
+      expect(opening?.context.facts.join(" ")).toContain("Chronos-7");
+      expect((await engine.getSession("localized-voice"))?.status).toBe("puzzle_1");
+    } finally {
+      engine.dispose();
+    }
+  });
+
+  it("passes a backend-rejected navigation choice to Elias without exposing the accepted beacon", async () => {
+    const engine = new GameEngine({
+      rules: { airlockSequence: "1973", powerCoreAnswer: "NOVA-7", navigationAnswer: "VEGA" },
+      createId: () => "navigation-rejected"
+    });
+    const dialogue = {
+      beginSession: vi.fn().mockResolvedValue(undefined),
+      respond: vi.fn().mockResolvedValue(undefined),
+      interrupt: vi.fn(),
+      endSession: vi.fn()
+    } as unknown as GeminiDialogue;
+    const handlers = createGeminiVoiceHandlers({ engine, dialogue });
+    const sendText = vi.fn();
+    try {
+      await engine.createSession();
+      await engine.selectLanguage("navigation-rejected", "en");
+      await engine.startMission("navigation-rejected");
+      for (const digit of "1973") await engine.submitDtmf("navigation-rejected", digit);
+      await engine.submitSms("navigation-rejected", "NOVA-7");
+      await handlers.onPrompt?.({
+        sessionId: "navigation-rejected", callSid: "CA-LOCAL",
+        text: "ORION", language: "en", sendText
+      });
+      const response = vi.mocked(dialogue.respond).mock.calls[0]?.[0];
+      expect(response?.context.status).toBe("puzzle_3");
+      expect(response?.context.lastValidation).toBe("incorrect");
+      expect(response?.context.facts.join(" ")).not.toContain("VEGA");
+    } finally {
+      engine.dispose();
+    }
+  });
+
+  it("uses a deterministic French terminal line after a disconnected mission", async () => {
+    const engine = new GameEngine({
+      rules: { airlockSequence: "1973", powerCoreAnswer: "NOVA-7", navigationAnswer: "VEGA" },
+      createId: () => "mission-disconnected"
+    });
+    const dialogue = {
+      beginSession: vi.fn().mockResolvedValue(undefined),
+      respond: vi.fn().mockResolvedValue(undefined),
+      interrupt: vi.fn(),
+      endSession: vi.fn()
+    } as unknown as GeminiDialogue;
+    const handlers = createGeminiVoiceHandlers({ engine, dialogue });
+    const sendText = vi.fn();
+    try {
+      await engine.createSession();
+      await engine.selectLanguage("mission-disconnected", "fr");
+      await engine.startMission("mission-disconnected");
+      await engine.disconnect("mission-disconnected");
+      await handlers.onPrompt?.({
+        sessionId: "mission-disconnected", callSid: "CA-LOCAL",
+        text: "Tu m'entends ?", language: "fr", sendText
+      });
+      expect(sendText).toHaveBeenCalledWith(
+        "La liaison avec le sol est coupee. Je ne peux pas terminer le sauvetage sans tes indications.",
+        true
+      );
+      expect(dialogue.respond).not.toHaveBeenCalled();
+    } finally {
+      engine.dispose();
+    }
+  });
+});
