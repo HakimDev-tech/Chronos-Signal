@@ -41,6 +41,16 @@ describe("Twilio ConversationRelay adapter", () => {
       .toMatchObject({ type: "prompt", voicePrompt: "hello", last: true });
   });
 
+  it("uses a bilingual default greeting before language selection", () => {
+    const xml = createConversationRelayTwiML({
+      websocketUrl: WSS_URL,
+      completionUrl: BASE_URL + "/twilio/voice/complete",
+      sessionId: "language-menu"
+    });
+    expect(xml).toContain("For English, press 1.");
+    expect(xml).toContain("Pour le français, appuyez sur 2.");
+  });
+
   it("builds escaped TwiML with DTMF, interruption, reconnect and correlation settings", () => {
     const xml = createConversationRelayTwiML({
       websocketUrl: WSS_URL,
