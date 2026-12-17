@@ -51,4 +51,14 @@ describe("API application", () => {
     });
   });
 
-  it("does not expose an unimplemented ¶»§q«^
+  it("does not expose an unimplemented route", async () => {
+    app = await buildApp();
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/not-implemented"
+    });
+
+    expect(response.statusCode).toBe(404);
+  });
+});
