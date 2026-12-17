@@ -52,6 +52,7 @@ export class GameEngine {
   private readonly rules: GameRules;
   private readonly onEvent: ((event: GameEvent) => void) | undefined;
   private readonly onEventError: ((error: unknown, event: GameEvent) => void) | undefined;
+  private readonly eventListeners = new Set<(event: GameEvent) => void>();
 
   constructor(options: GameEngineOptions) {
     const { rules } = options;
@@ -69,6 +70,11 @@ export class GameEngine {
     this.createId = options.createId ?? randomUUID;
     this.onEvent = options.onEvent;
     this.onEventError = options.onEventError;
+  }
+
+  subscribe(listener: (event: GameEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
   }
 
   async createSession(): Promise<GameSessionSnapshot> {
@@ -322,10 +328,12 @@ export class GameEngine {
       data: Object.freeze({ ...data })
     });
     session.events.push(event);
-    try {
-      this.onEvent?.(event);
-    } catch (error) {
-      this.onEventError?.(error, event);
+    for (const listener of [this.onEvent, ...this.eventListeners]) {
+      try {
+        listener?.(event);
+      } catch (error) {
+        this.onEventError?.(error, event);
+      }
     }
   }
 
