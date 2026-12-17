@@ -1,3 +1,5 @@
+import type { PostgresGameStore } from "../persistence/postgres.js";
+
 export interface TwilioSessionBinding {
   readonly callSid: string;
   readonly sessionId: string;
@@ -13,7 +15,31 @@ function pairKey(playerNumber: string, twilioNumber: string): string {
   return `${playerNumber}\u0000${twilioNumber}`;
 }
 
-export class TwilioSessionRegistry {
+export interface TwilioSessionRegistryLike {
+  register(input: { readonly callSid: string; readonly sessionId: string; readonly playerNumber: string; readonly twilioNumber: string }): boolean | Promise<boolean>;
+  getByCallSid(callSid: string): TwilioSessionBinding | null | Promise<TwilioSessionBinding | null>;
+  getBySessionId(sessionId: string): TwilioSessionBinding | null | Promise<TwilioSessionBinding | null>;
+  getByPhonePair(playerNumber: string, twilioNumber: string): TwilioSessionBinding | null | Promise<TwilioSessionBinding | null>;
+  unregister(callSid: string): void | Promise<void>;
+}
+
+export class PostgresTwilioSessionRegistry implements TwilioSessionRegistryLike {
+  private readonly ttlMs: number;
+  constructor(private readonly store: PostgresGameStore, ttlMs = 10 * 60_000) {
+    if (!Number.isInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 60 * 60_000) throw new Error("Twilio session registry TTL must be between 1 and 60 minutes.");
+    this.ttlMs = ttlMs;
+  }
+  register(input: { readonly callSid: string; readonly sessionId: string; readonly playerNumber: string; readonly twilioNumber: string }): Promise<boolean> {
+    if (!input.callSid.trim() || !input.sessionId.trim() || !E164.test(input.playerNumber) || !E164.test(input.twilioNumber)) return Promise.resolve(false);
+    return this.store.registerBinding({ ...input, ttlMs: this.ttlMs });
+  }
+  getByCallSid(callSid: string): Promise<TwilioSessionBinding | null> { return this.store.getBinding("call_sid", callSid); }
+  getBySessionId(sessionId: string): Promise<TwilioSessionBinding | null> { return this.store.getBinding("session_id", sessionId); }
+  getByPhonePair(playerNumber: string, twilioNumber: string): Promise<TwilioSessionBinding | null> { return this.store.getBinding("phone_pair", playerNumber, twilioNumber); }
+  unregister(callSid: string): Promise<void> { return this.store.unregisterBinding(callSid); }
+}
+
+export class TwilioSessionRegistry implements TwilioSessionRegistryLike {
   private readonly byCallSid = new Map<string, TwilioSessionBinding>();
   private readonly bySessionId = new Map<string, TwilioSessionBinding>();
   private readonly byPhonePair = new Map<string, string>();
