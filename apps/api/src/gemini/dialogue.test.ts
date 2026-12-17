@@ -54,6 +54,9 @@ describe("GeminiDialogue", () => {
     expect(sendText).toHaveBeenCalledWith("Elias here. ", false);
     expect(sendText).toHaveBeenLastCalledWith("What do you see?", true);
     expect(telemetry.mock.calls.map(([event]) => event.type)).toContain("ai_request_completed");
+    const completed = telemetry.mock.calls.find(([event]) => event.type === "ai_request_completed")?.[0];
+    expect(completed?.details.durationMs).toEqual(expect.any(Number));
+    expect(completed?.details.durationMs).toBeGreaterThanOrEqual(0);
   });
 
   it("uses French instructions and does not share history across sessions", async () => {
