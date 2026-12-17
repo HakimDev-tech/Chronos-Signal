@@ -114,9 +114,10 @@ describe("GeminiDialogue", () => {
         context: { status: "briefing", remainingMs: null },
         sendText: vi.fn()
       });
+      const rejection = expect(pending).rejects.toThrow();
 
       await vi.advanceTimersByTimeAsync(500);
-      await expect(pending).rejects.toThrow();
+      await rejection;
       expect(fetcher).toHaveBeenCalledTimes(1);
       expect(telemetry.mock.calls.map(([event]) => event.type)).toContain("ai_request_failed");
     } finally {
