@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { DashboardSession, DashboardTelemetrySnapshot, DashboardSessionResponse } from "@chronos/contracts";
 
@@ -118,10 +118,10 @@ export default function App() {
   };
 
   // The server supplies an absolute deadline; this local display clock never changes game state.
-  useState(() => {
-    window.setInterval(() => setNow(Date.now()), 250);
-    return 0;
-  });
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const activeSessions = snapshot?.sessions.filter((session) => ["puzzle_1", "puzzle_2", "puzzle_3"].includes(session.status)) ?? [];
 
