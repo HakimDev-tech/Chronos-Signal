@@ -1,0 +1,130 @@
+import type { FastifyInstance } from "fastify";
+import type { GameEngine } from "../game-engine/index.js";
+import { createConversationRelayTwiML, languageFromSelectionDigit, parseRelayMessage, type RelayTextMessage } from "../twilio/conversation-relay.js";
+import { validateTwilioSignature } from "../twilio/signature.js";
+
+export interface TwilioVoiceOptions {
+  readonly engine: GameEngine;
+  readonly authToken: string;
+  readonly publicBaseUrl: string;
+  readonly websocketUrl: string;
+  readonly onPrompt?: (input: { sessionId: string; callSid: string; text: string; language: string | undefined; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
+  readonly onInterrupt?: (input: { sessionId: string; callSid: string; utterance: string | undefined; durationMs: number | undefined }) => void | Promise<void>;
+  readonly onLanguageSelected?: (input: { sessionId: string; callSid: string; language: "en" | "fr" }) => void | Promise<void>;
+}
+
+interface ActiveRelay { readonly sessionId: string; readonly callSid: string; }
+
+function asForm(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
+function publicRequestUrl(base: string, requestUrl: string): string {
+  return new URL(requestUrl, base).toString();
+}
+
+export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: TwilioVoiceOptions): Promise<void> {
+  const activeCalls = new Map<string, ActiveRelay>();
+  const baseUrl = options.publicBaseUrl.replace(/\/$/, "");
+
+  app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, body, done) => {
+    try { done(null, Object.fromEntries(new URLSearchParams(body as string))); }
+    catch (error) { done(error as Error); }
+  });
+
+  const verify = (request: { url: string; headers: { [key: string]: unknown } }, parameters: Record<string, string> = {}): boolean => {
+    const signature = request.headers["x-twilio-signature"];
+    return validateTwilioSignature(options.authToken, typeof signature === "string" ? signature : undefined, publicRequestUrl(baseUrl, request.url), parameters);
+  };
+
+  app.post("/twilio/voice", async (request, reply) => {
+    const form = asForm(request.body);
+    if (!verify(request, form)) return reply.code(403).send({ error: { code: "INVALID_TWILIO_SIGNATURE", message: "Forbidden" } });
+    const session = await options.engine.createSession();
+    const xml = createConversationRelayTwiML({
+      websocketUrl: options.websocketUrl,
+      completionUrl: baseUrl + "/twilio/voice/complete",
+      sessionId: session.id
+    });
+    return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(xml);
+  });
+
+  app.post("/twilio/voice/complete", async (request, reply) => {
+    const form = asForm(request.body);
+    if (!verify(request, form)) return reply.code(403).send({ error: { code: "INVALID_TWILIO_SIGNATURE", message: "Forbidden" } });
+    const callSid = form.CallSid;
+    if (callSid) {
+      const active = activeCalls.get(callSid);
+      if (active) {
+        await options.engine.disconnect(active.sessionId);
+        activeCalls.delete(callSid);
+      }
+    }
+    return reply.code(204).send();
+  });
+
+  app.get("/twilio/voice/stream", { websocket: true }, (socket, request) => {
+    const signature = request.headers["x-twilio-signature"];
+    const valid = validateTwilioSignature(options.authToken, typeof signature === "string" ? signature : undefined, publicRequestUrl(baseUrl, request.url));
+    if (!valid) { socket.close(1008, "Invalid Twilio signature"); return; }
+
+    let active: ActiveRelay | undefined;
+    let initialized = false;
+
+    const sendText = (token: string, last = true): void => {
+      if (!token.trim() || socket.readyState !== socket.OPEN) return;
+      const message: RelayTextMessage = { type: "text", token, last, interruptible: true, preemptible: true };
+      socket.send(JSON.stringify(message));
+    };
+
+    socket.on("message", (data) => {
+      const message = parseRelayMessage(data.toString());
+      if (!message) { socket.close(1007, "Malformed ConversationRelay message"); return; }
+
+      void (async () => {
+        if (message.type === "setup") {
+          const snapshot = await options.engine.getSession(message.sessionId);
+          if (!snapshot || (initialized && active?.sessionId !== message.sessionId) || (active && active.callSid !== message.callSid)) {
+            socket.close(1008, "Unknown or mismatched game session");
+            return;
+          }
+          active = { sessionId: message.sessionId, callSid: message.callSid };
+          activeCalls.set(message.callSid, active);
+          initialized = true;
+          return;
+        }
+        if (!initialized || !active) { socket.close(1008, "Setup message required"); return; }
+
+        if (message.type === "dtmf") {
+          const snapshot = await options.engine.getSession(active.sessionId);
+          if (!snapshot) { socket.close(1008, "Game session no longer exists"); return; }
+          if (snapshot.status === "created") {
+            const language = languageFromSelectionDigit(message.digit);
+            if (language) {
+              const result = await options.engine.selectLanguage(active.sessionId, language);
+              if (result.accepted) await options.onLanguageSelected?.({ sessionId: active.sessionId, callSid: active.callSid, language });
+            }
+          } else if (snapshot.status === "puzzle_1") {
+            await options.engine.submitDtmf(active.sessionId, message.digit);
+          }
+          return;
+        }
+
+        if (message.type === "prompt" && message.last !== false) {
+          await options.onPrompt?.({ sessionId: active.sessionId, callSid: active.callSid, text: message.voicePrompt, language: message.lang, sendText });
+          return;
+        }
+        if (message.type === "interrupt") {
+          await options.onInterrupt?.({
+            sessionId: active.sessionId, callSid: active.callSid,
+            utterance: message.utteranceUntilInterrupt, durationMs: message.durationUntilInterruptMs
+          });
+        }
+      })().catch((error: unknown) => {
+        app.log.error({ err: error }, "ConversationRelay message processing failed");
+        if (socket.readyState === socket.OPEN) socket.close(1011, "Internal server error");
+      });
+    });
+  });
+}
