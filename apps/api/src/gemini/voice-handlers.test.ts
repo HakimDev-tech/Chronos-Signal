@@ -11,7 +11,7 @@ function eventStream(text: string): Response {
 describe("Gemini voice handlers", () => {
   it("delivers the briefing before starting the authoritative mission clock", async () => {
     const engine = new GameEngine({
-      rules: { airlockSequence: "fixture", powerCoreAnswer: "fixture", navigationAnswer: "fixture" },
+      rules: { airlockSequence: "1973", powerCoreAnswer: "fixture", navigationAnswer: "fixture" },
       createId: () => "voice-session"
     });
     const dialogue = new GeminiDialogue({
@@ -37,7 +37,7 @@ describe("Gemini voice handlers", () => {
 
   it("does not expose a model tool surface that can mutate game state", async () => {
     const engine = new GameEngine({
-      rules: { airlockSequence: "fixture", powerCoreAnswer: "fixture", navigationAnswer: "fixture" },
+      rules: { airlockSequence: "1973", powerCoreAnswer: "fixture", navigationAnswer: "fixture" },
       createId: () => "no-tools-session"
     });
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(eventStream("Copy that."));
@@ -47,7 +47,6 @@ describe("Gemini voice handlers", () => {
     try {
       await engine.createSession();
       await engine.selectLanguage("no-tools-session", "en");
-      await engine.startMission("no-tools-session");
       await handlers.onLanguageSelected?.({
         sessionId: "no-tools-session", callSid: "CA456", language: "en", sendText
       });
