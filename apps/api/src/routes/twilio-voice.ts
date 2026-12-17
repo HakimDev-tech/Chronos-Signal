@@ -21,6 +21,14 @@ export interface TwilioVoiceOptions {
 
 interface ActiveRelay { readonly sessionId: string; readonly callSid: string; }
 
+export function attachRelayDisconnectHandlers(
+  register: (event: "close" | "error", listener: () => void) => unknown,
+  onDisconnect: () => void
+): void {
+  register("close", onDisconnect);
+  register("error", onDisconnect);
+}
+
 function publicRequestUrl(base: string, requestUrl: string): string {
   return new URL(requestUrl, base).toString();
 }
@@ -123,8 +131,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
         durationMs: undefined
       })).catch((error: unknown) => app.log.warn({ err: error }, "ConversationRelay disconnect callback failed"));
     };
-    socket.on("close", interruptPendingSpeech);
-    socket.on("error", interruptPendingSpeech);
+    attachRelayDisconnectHandlers((event, listener) => socket.on(event, listener), interruptPendingSpeech);
 
     socket.on("message", (data: Buffer | ArrayBuffer | Buffer[]) => {
       const raw = Array.isArray(data) ? Buffer.concat(data).toString("utf8") : Buffer.isBuffer(data) ? data.toString("utf8") : Buffer.from(data).toString("utf8");
