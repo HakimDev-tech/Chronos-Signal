@@ -131,4 +131,28 @@ describe("Twilio inbound SMS webhook", () => {
     expect((await engine.getSession(sessionId))?.status).toBe("puzzle_2");
     expect((await engine.getSession(sessionId))?.events.filter(event => event.type === "sms_received")).toHaveLength(1);
   });
+  it("ignores delayed SMS after the correlated mission has ended", async () => {
+    const { app, engine, sessionId } = await createPuzzleTwo();
+    await engine.disconnect(sessionId);
+    const url = BASE_URL + "/twilio/sms/inbound";
+    const form = {
+      MessageSid: "SM" + "d".repeat(32),
+      From: CALLER,
+      To: TWILIO_NUMBER,
+      Body: "NOVA-7"
+    };
+    const response = await app.inject({
+      method: "POST", url: "/twilio/sms/inbound",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": signature(url, form)
+      },
+      payload: new URLSearchParams(form).toString()
+    });
+    expect(response.statusCode).toBe(200);
+    const snapshot = await engine.getSession(sessionId);
+    expect(snapshot?.status).toBe("lost");
+    expect(snapshot?.events.some(event => event.type === "sms_received")).toBe(false);
+  });
+
 });
