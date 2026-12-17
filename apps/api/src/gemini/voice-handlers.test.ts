@@ -113,7 +113,7 @@ describe("localized mission dialogue", () => {
       });
       const opening = vi.mocked(dialogue.beginSession).mock.calls[0]?.[0];
       expect(opening?.openingPrompt).toContain(language === "en" ? "OXYGEN, AIRLOCK" : "OXYGENE, SAS");
-      expect(opening?.context.facts.join(" ")).toContain("Chronos-7");
+      expect(opening?.context.facts?.join(" ")).toContain("Chronos-7");
       expect((await engine.getSession("localized-voice"))?.status).toBe("puzzle_1");
     } finally {
       engine.dispose();
@@ -146,7 +146,7 @@ describe("localized mission dialogue", () => {
       const response = vi.mocked(dialogue.respond).mock.calls[0]?.[0];
       expect(response?.context.status).toBe("puzzle_3");
       expect(response?.context.lastValidation).toBe("incorrect");
-      expect(response?.context.facts.join(" ")).not.toContain("VEGA");
+      expect(response?.context.facts?.join(" ")).not.toContain("VEGA");
     } finally {
       engine.dispose();
     }
