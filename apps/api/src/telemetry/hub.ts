@@ -118,7 +118,7 @@ export class DashboardTelemetryHub {
   async snapshot(): Promise<DashboardTelemetrySnapshot> {
     const serverNow = this.now();
     const gameSessions = await this.engine.listSessions();
-    const sessions: DashboardSession[] = gameSessions
+    const sessions: DashboardSession[] = [...gameSessions]
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, 50)
       .map((session) => ({
