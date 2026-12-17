@@ -35,6 +35,7 @@ export interface DashboardSession {
   readonly terminalReason: string | null;
   readonly progress: {
     readonly airlockInputLength: number;
+    readonly airlockSolved: boolean;
     readonly powerCoreSolved: boolean;
     readonly navigationSolved: boolean;
   };
