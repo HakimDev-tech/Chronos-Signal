@@ -88,13 +88,16 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** SMS puzzle transport is integrated and deterministic under normal, duplicate, delayed, invalid, and out-of-session scenarios. Live carrier delivery is verified during Phase 9 deployment.
 
 ## Phase 6 — Dashboard telemetry
-- [ ] Define telemetry event contract.
-- [ ] Implement authenticated dashboard WebSocket.
-- [ ] Build mission/session overview.
-- [ ] Display authoritative oxygen time and puzzle state.
-- [ ] Display DTMF/SMS/AI/connection events.
-- [ ] Display latency and error metrics.
-- [ ] Implement loading, disconnected, empty, and error states.
+- [x] Define shared telemetry snapshot and event contracts.
+- [x] Implement authenticated dashboard ticket exchange and WebSocket stream.
+- [x] Build responsive mission/session overview with no sample data.
+- [x] Display server-authoritative oxygen deadlines and puzzle progress.
+- [x] Display sanitized DTMF, SMS, AI, voice, and connection events.
+- [x] Display AI/voice callback latency, P95, and recent provider errors.
+- [x] Implement connecting, disconnected, empty, and error states.
+- [x] Compose the runtime GameEngine, Gemini, Twilio Voice/SMS, and dashboard telemetry from validated environment configuration.
+
+**Status:** Implementation prepared in feat/phase-6-telemetry-dashboard. The telemetry hub subscribes to immutable Game Engine events and streams snapshots over authenticated WebSockets. Dashboard access uses a 30-second single-use ticket issued after token exchange; the long-lived token is never placed in a URL or browser storage. The browser only interpolates the server-issued absolute mission deadline for display. Event payloads omit phone numbers, keypad values, and SMS bodies. Telemetry remains process-local and reflects one in-memory GameEngine. Awaiting CI validation and merge.
 
 **Exit criteria:** dashboard shows real backend state and events, with no production mock data.
 
