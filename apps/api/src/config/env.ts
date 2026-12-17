@@ -11,7 +11,7 @@ const environmentSchema = z.object({
   GEMINI_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(7_000),
   TWILIO_ACCOUNT_SID: z.string().regex(/^AC[0-9a-fA-F]{32}$/).optional(),
   TWILIO_AUTH_TOKEN: z.string().trim().min(1).optional(),
-  TWILIO_FROM_NUMBER: z.string().regex(/^\\+[1-9]\\d{7,14}$/).optional(),
+  TWILIO_FROM_NUMBER: z.string().regex(/^\+[1-9]\d{7,14}$/).optional(),
   TWILIO_MESSAGING_SERVICE_SID: z.string().regex(/^MG[0-9a-fA-F]{32}$/).optional(),
   TWILIO_PUBLIC_BASE_URL: z.string().url().refine((value) => {
     const url = new URL(value);
