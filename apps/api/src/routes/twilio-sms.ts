@@ -11,6 +11,7 @@ export interface TwilioSmsWebhookOptions {
   readonly publicBaseUrl: string;
   readonly deduplicationTtlMs?: number;
   readonly maxDeduplicationEntries?: number;
+  readonly onTelemetry?: (input: { type: string; sessionId: string | null; details: Readonly<Record<string, string | number | boolean>> }) => void;
 }
 
 const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response/>';
@@ -66,12 +67,24 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
     inFlight.add(messageSid);
     try {
       const binding = options.registry.getByPhonePair(from, to);
-      if (binding) {
+      if (!binding) {
+        options.onTelemetry?.({ type: "sms_inbound_unmatched", sessionId: null, details: { bodyLength: body.length } });
+      } else {
         const snapshot = await options.engine.getSession(binding.sessionId);
         if (snapshot?.status === "puzzle_2") {
           // The engine is the sole validator. Wrong answers are still consumed
           // exactly once; provider retries must not duplicate domain events.
-          await options.engine.submitSms(binding.sessionId, body);
+          const result = await options.engine.submitSms(binding.sessionId, body);
+          options.onTelemetry?.({
+            type: result.accepted ? "sms_inbound_accepted" : "sms_inbound_rejected",
+            sessionId: binding.sessionId,
+            details: { bodyLength: body.length, reason: result.reason ?? "accepted" }
+          });
+        } else {
+          options.onTelemetry?.({
+            type: "sms_inbound_ignored", sessionId: binding.sessionId,
+            details: { status: snapshot?.status ?? "missing_session" }
+          });
         }
       }
 
