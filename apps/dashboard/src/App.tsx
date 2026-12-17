@@ -121,6 +121,11 @@ export default function App() {
     const token = draftToken.trim();
     if (!token) return;
     if (reconnectTimer.current !== null) window.clearTimeout(reconnectTimer.current);
+    if (socketRef.current) {
+      socketRef.current.onclose = null;
+      socketRef.current.close(1000, "New dashboard authentication");
+      socketRef.current = null;
+    }
     tokenRef.current = token;
     setAccessToken(token);
     retryCount.current = 0;
@@ -130,6 +135,7 @@ export default function App() {
   const disconnect = () => {
     tokenRef.current = "";
     setAccessToken("");
+    setDraftToken("");
     setConnection("disconnected");
     if (reconnectTimer.current !== null) window.clearTimeout(reconnectTimer.current);
     socketRef.current?.close(1000, "Operator disconnected");
