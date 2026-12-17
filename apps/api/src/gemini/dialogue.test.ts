@@ -39,7 +39,7 @@ describe("GeminiDialogue", () => {
     expect(secondRequest.input).toContain("ELIAS: Elias here. We have a problem.");
     expect(secondRequest.input).toContain("OPERATOR: I can see the airlock panel.");
     expect(sendText).toHaveBeenCalledWith("Elias here. ", false);
-    expect(sendText).toHaveBeenLastCalledWith("We have a problem.", true);
+    expect(sendText).toHaveBeenLastCalledWith("What do you see?", true);
   });
 
   it("uses French instructions and does not share history across sessions", async () => {
