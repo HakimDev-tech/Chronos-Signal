@@ -4,8 +4,8 @@
   "private": true,
   "description": "Voice-first audio escape room for the Twilio Voice AI Hackathon",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "engines": {
     "node": ">=22.12.0",
