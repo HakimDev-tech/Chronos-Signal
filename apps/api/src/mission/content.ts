@@ -14,9 +14,11 @@ export interface MissionLanguageContent {
   readonly smsClue: string;
   readonly smsAccepted: string;
   readonly smsRejected: string;
+  readonly smsFallbackSpeech: string;
   readonly dtmfRetry: string;
   readonly timeoutMessage: string;
   readonly disconnectedMessage: string;
+  readonly smsLinkFailureMessage: string;
   readonly commonFacts: readonly string[];
   readonly objectives: Partial<Record<SessionStatus, string>>;
   readonly facts: Partial<Record<SessionStatus, readonly string[]>>;
@@ -49,9 +51,11 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
     ].join("\n"),
     smsAccepted: "Relay accepted. Life support is back. NAV CHART: required approach 040 degrees. ORION 315 degrees / DEBRIS. VEGA 040 degrees / CLEAR. LYRA 180 degrees / POWER ANOMALY. Which beacon matches 040 degrees and the clear corridor? Say its name.",
     smsRejected: "Not quite. Trace MAIN BUS to LIFE SUPPORT and identify the open relay on that path. Reply with its ID.",
+    smsFallbackSpeech: "Text delivery failed, so I will read the schematic. MAIN BUS runs through FUSE A, marked OK, then RELAY K2, marked OPEN, then LIFE SUPPORT. AUX BUS runs through RELAY K3, marked CLOSED, to BACKUP BUS. Which relay must be closed? Text me its ID.",
     dtmfRetry: "That sequence did not match the panel. Check the four labels and try again.",
     timeoutMessage: "The reserve has run out. I have lost life support. Mission failed.",
     disconnectedMessage: "The ground connection is gone. I cannot complete the rescue without your guidance.",
+    smsLinkFailureMessage: "I cannot match your number to this mission. The communications channel has failed. I have to abort the rescue.",
     commonFacts: [
       "The station is Chronos-7 in low Earth orbit.",
       "Elias Voss is the station flight engineer; the caller is the ground operator and cannot directly operate station controls.",
@@ -106,9 +110,11 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
     ].join("\n"),
     smsAccepted: "Relais valide. Le systeme de survie est retabli. CARTE NAV : cap requis 040 degres. ORION 315 degres / DEBRIS. VEGA 040 degres / LIBRE. LYRA 180 degres / ANOMALIE ELECTRIQUE. Quel balisage correspond au cap 040 et au couloir libre ? Dis son nom.",
     smsRejected: "Pas encore. Suis le BUS PRINCIPAL jusqu'au SYSTEME DE SURVIE et repere le relais ouvert sur ce trajet. Reponds avec son identifiant.",
+    smsFallbackSpeech: "Le SMS n'est pas parti, je te lis le schema. BUS PRINCIPAL : FUSIBLE A marque OK, puis RELAIS K2 marque OUVERT, puis SYSTEME DE SURVIE. BUS AUXILIAIRE : RELAIS K3 marque FERME vers BUS SECOURS. Quel relais faut-il fermer ? Envoie son identifiant par SMS.",
     dtmfRetry: "Cette sequence ne correspond pas au clavier. Verifie les quatre libelles et recommence.",
     timeoutMessage: "La reserve est epuisee. J'ai perdu le systeme de survie. Mission echouee.",
     disconnectedMessage: "La liaison avec le sol est coupee. Je ne peux pas terminer le sauvetage sans tes indications.",
+    smsLinkFailureMessage: "Je ne peux pas associer ton numero a cette mission. Le canal de communication est en panne. Je dois interrompre le sauvetage.",
     commonFacts: [
       "La station Chronos-7 est en orbite basse terrestre.",
       "Elias Voss est l'ingenieur de vol ; l'appelant est l'operateur au sol et ne peut pas manipuler directement les commandes de la station.",
