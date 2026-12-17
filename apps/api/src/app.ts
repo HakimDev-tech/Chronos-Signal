@@ -98,7 +98,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
         registry,
         authToken: options.sms.authToken,
         publicBaseUrl: options.sms.publicBaseUrl,
-        onTelemetry: telemetry?.publish.bind(telemetry)
+        ...(telemetry ? { onTelemetry: telemetry.publish.bind(telemetry) } : {})
       });
     }
 
