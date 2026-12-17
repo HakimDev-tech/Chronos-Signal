@@ -21,13 +21,19 @@ The player calls a phone number and acts as a ground operator guiding an astrona
 5. Provider integrations are isolated behind adapters.
 6. Critical behavior is tested independently of external providers.
 
-See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), and [ADR-001: Technology Stack](docs/decisions/ADR-001-technology-stack.md).
+See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Development](docs/DEVELOPMENT.md), and [ADR-001: Technology Stack](docs/decisions/ADR-001-technology-stack.md).
 
 ## Project status
 
-**Current milestone:** Phase 0 — repository audit and architecture baseline.
+**Current milestone:** Phase 1 — application foundation.
 
-The application code has not yet been created. Implementation starts after the architecture baseline is reviewed and merged.
+The repository now contains the npm workspace structure, a Fastify API foundation, a React + Vite dashboard shell, shared contracts, tests, and a GitHub Actions workflow.
+
+Phase 1 is not considered complete until dependency installation, lockfile generation, type checks, tests, and production builds have been verified in CI.
+
+## Local development
+
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for requirements and commands.
 
 ## License
 
