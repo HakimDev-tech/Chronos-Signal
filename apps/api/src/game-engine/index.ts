@@ -271,7 +271,13 @@ export class GameEngine {
     const delay = Math.max(0, (session.deadlineAt ?? this.now()) - this.now());
     session.timer = setTimeout(() => {
       void this.enqueue(session, () => {
-        if (session.timerGeneration === generation) this.expireIfDue(session);
+        if (session.timerGeneration !== generation) return;
+        this.expireIfDue(session);
+        // Wall-clock adjustments can make a timer callback arrive before the
+        // absolute deadline. Re-arm rather than silently losing timeout delivery.
+        if (ACTIVE_STATES.includes(session.status) && session.deadlineAt !== null) {
+          this.armDeadline(session);
+        }
       });
     }, delay);
     session.timer.unref?.();
