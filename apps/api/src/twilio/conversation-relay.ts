@@ -38,7 +38,8 @@ export function parseRelayMessage(raw: string): RelayInboundMessage | null {
       const customParameters = parameters && typeof parameters === "object"
         ? Object.fromEntries(Object.entries(parameters).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
         : {};
-      const sessionId = typeof message.sessionId === "string" ? message.sessionId : customParameters.sessionId;
+      // Twilio sessionId is a provider VX SID; the game session is our explicit custom parameter.
+      const sessionId = customParameters.sessionId ?? (typeof message.sessionId === "string" ? message.sessionId : undefined);
       if (!sessionId) return null;
       return {
         type: "setup", callSid: message.callSid, sessionId, customParameters,
