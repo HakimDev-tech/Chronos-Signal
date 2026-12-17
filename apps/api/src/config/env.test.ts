@@ -7,7 +7,9 @@ describe("loadEnvironment", () => {
       NODE_ENV: "development",
       HOST: "0.0.0.0",
       PORT: 3000,
-      LOG_LEVEL: "info"
+      LOG_LEVEL: "info",
+      GEMINI_MODEL: "gemini-4-hydrogen",
+      GEMINI_TIMEOUT_MS: 7_000
     });
   });
 
@@ -16,12 +18,18 @@ describe("loadEnvironment", () => {
       NODE_ENV: "production",
       HOST: "127.0.0.1",
       PORT: "8080",
-      LOG_LEVEL: "warn"
+      LOG_LEVEL: "warn",
+      GEMINI_API_KEY: " secret ",
+      GEMINI_MODEL: "gemini-4-neon",
+      GEMINI_TIMEOUT_MS: "9000"
     })).toEqual({
       NODE_ENV: "production",
       HOST: "127.0.0.1",
       PORT: 8080,
-      LOG_LEVEL: "warn"
+      LOG_LEVEL: "warn",
+      GEMINI_API_KEY: "secret",
+      GEMINI_MODEL: "gemini-4-neon",
+      GEMINI_TIMEOUT_MS: 9_000
     });
   });
 
@@ -31,7 +39,9 @@ describe("loadEnvironment", () => {
     ["PORT", "not-a-number"],
     ["HOST", "   "],
     ["NODE_ENV", "staging"],
-    ["LOG_LEVEL", "verbose"]
+    ["LOG_LEVEL", "verbose"],
+    ["GEMINI_API_KEY", "   "],
+    ["GEMINI_TIMEOUT_MS", "400"]
   ])("rejects invalid %s value %s", (key, value) => {
     expect(() => loadEnvironment({ [key]: value })).toThrow("Invalid environment configuration");
   });
@@ -39,15 +49,12 @@ describe("loadEnvironment", () => {
   it("does not mutate the supplied environment object", () => {
     const source = { PORT: "4000" };
     const original = { ...source };
-
     loadEnvironment(source);
-
     expect(source).toEqual(original);
   });
 
   it("returns an immutable configuration object", () => {
     const environment = loadEnvironment({});
-
     expect(Object.isFrozen(environment)).toBe(true);
   });
 });

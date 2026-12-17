@@ -25,11 +25,9 @@ See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Developme
 
 ## Project status
 
-**Current milestone:** Phase 1 — application foundation.
+**Current milestone:** Phase 4 — Gemini dialogue adapter.
 
-The repository now contains the npm workspace structure, a Fastify API foundation, a React + Vite dashboard shell, shared contracts, tests, and a GitHub Actions workflow.
-
-Phase 1 is not considered complete until dependency installation, lockfile generation, type checks, tests, and production builds have been verified in CI.
+The repository contains the deterministic game engine, a signed Twilio ConversationRelay transport adapter, and a streaming Gemini dialogue adapter. Real provider credentials, public deployment, SMS integration, and dashboard telemetry remain outstanding.
 
 ## Local development
 

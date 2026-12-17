@@ -10,7 +10,8 @@ export interface TwilioVoiceOptions {
   readonly websocketUrl: string;
   readonly onPrompt?: (input: { sessionId: string; callSid: string; text: string; language: string | undefined; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
   readonly onInterrupt?: (input: { sessionId: string; callSid: string; utterance: string | undefined; durationMs: number | undefined }) => void | Promise<void>;
-  readonly onLanguageSelected?: (input: { sessionId: string; callSid: string; language: "en" | "fr" }) => void | Promise<void>;
+  readonly onLanguageSelected?: (input: { sessionId: string; callSid: string; language: "en" | "fr"; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
+  readonly onSessionEnded?: (input: { sessionId: string; callSid: string }) => void | Promise<void>;
 }
 
 interface ActiveRelay { readonly sessionId: string; readonly callSid: string; }
@@ -69,6 +70,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       if (active) {
         await options.engine.disconnect(active.sessionId);
         activeCalls.delete(callSid);
+        await options.onSessionEnded?.(active);
       }
     }
     return reply.code(204).send();
@@ -95,6 +97,18 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       const message = parseRelayMessage(raw);
       if (!message) { socket.close(1007, "Malformed ConversationRelay message"); return; }
 
+      // Interrupts must bypass the serialized generation chain so an in-flight
+      // Gemini request can be aborted while the current prompt is still pending.
+      if (message.type === "interrupt") {
+        if (initialized && active) {
+          void Promise.resolve(options.onInterrupt?.({
+            sessionId: active.sessionId, callSid: active.callSid,
+            utterance: message.utteranceUntilInterrupt, durationMs: message.durationUntilInterruptMs
+          })).catch((error: unknown) => app.log.warn({ err: error }, "ConversationRelay interrupt callback failed"));
+        }
+        return;
+      }
+
       messageChain = messageChain.then(async () => {
         if (message.type === "setup") {
           const snapshot = await options.engine.getSession(message.sessionId);
@@ -119,7 +133,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
               if (result.accepted) {
                 const code = languageCode(language);
                 socket.send(JSON.stringify({ type: "language", ttsLanguage: code, transcriptionLanguage: code }));
-                await options.onLanguageSelected?.({ sessionId: active.sessionId, callSid: active.callSid, language });
+                await options.onLanguageSelected?.({ sessionId: active.sessionId, callSid: active.callSid, language, sendText });
               }
             }
           } else if (snapshot.status === "puzzle_1") {
@@ -130,13 +144,6 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
 
         if (message.type === "prompt" && message.last !== false) {
           await options.onPrompt?.({ sessionId: active.sessionId, callSid: active.callSid, text: message.voicePrompt, language: message.lang, sendText });
-          return;
-        }
-        if (message.type === "interrupt") {
-          await options.onInterrupt?.({
-            sessionId: active.sessionId, callSid: active.callSid,
-            utterance: message.utteranceUntilInterrupt, durationMs: message.durationUntilInterruptMs
-          });
         }
       }).catch((error: unknown) => {
         app.log.error({ err: error }, "ConversationRelay message processing failed");
