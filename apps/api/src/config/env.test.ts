@@ -28,7 +28,10 @@ describe("loadEnvironment", () => {
       TWILIO_PUBLIC_BASE_URL: "https://chronos.example.test",
       TWILIO_WEBSOCKET_URL: "wss://chronos.example.test/twilio/voice/stream",
       TWILIO_SMS_PUZZLE_CLUE: "schematic",
-      DASHBOARD_ACCESS_TOKEN: "dashboard-secret-with-more-than-32-characters"
+      DASHBOARD_ACCESS_TOKEN: "dashboard-secret-with-more-than-32-characters",
+      GAME_AIRLOCK_SEQUENCE: "1973",
+      GAME_POWER_CORE_ANSWER: "NOVA-7",
+      GAME_NAVIGATION_ANSWER: "VECTOR B"
     })).toEqual({
       NODE_ENV: "production",
       HOST: "127.0.0.1",
@@ -43,7 +46,10 @@ describe("loadEnvironment", () => {
       TWILIO_PUBLIC_BASE_URL: "https://chronos.example.test",
       TWILIO_WEBSOCKET_URL: "wss://chronos.example.test/twilio/voice/stream",
       TWILIO_SMS_PUZZLE_CLUE: "schematic",
-      DASHBOARD_ACCESS_TOKEN: "dashboard-secret-with-more-than-32-characters"
+      DASHBOARD_ACCESS_TOKEN: "dashboard-secret-with-more-than-32-characters",
+      GAME_AIRLOCK_SEQUENCE: "1973",
+      GAME_POWER_CORE_ANSWER: "NOVA-7",
+      GAME_NAVIGATION_ANSWER: "VECTOR B"
     });
   });
 
@@ -62,9 +68,24 @@ describe("loadEnvironment", () => {
     ["TWILIO_WEBSOCKET_URL", "https://chronos.example.test/stream"],
     ["TWILIO_SMS_PUZZLE_CLUE", " "],
     ["DASHBOARD_ACCESS_TOKEN", "too-short"],
+    ["GAME_AIRLOCK_SEQUENCE", "not-a-keypad-code"],
     ["GEMINI_API_KEY", ""]
   ])("rejects invalid %s value %s", (key, value) => {
     expect(() => loadEnvironment({ [key]: value })).toThrow("Invalid environment configuration");
+  });
+
+
+  it("requires complete puzzle rules when dashboard or Twilio runtime is enabled", () => {
+    expect(() => loadEnvironment({
+      DASHBOARD_ACCESS_TOKEN: "dashboard-secret-with-more-than-32-characters",
+      GAME_AIRLOCK_SEQUENCE: "1973"
+    })).toThrow("Invalid environment configuration");
+    expect(() => loadEnvironment({
+      TWILIO_AUTH_TOKEN: "twilio-token",
+      GAME_AIRLOCK_SEQUENCE: "1973",
+      GAME_POWER_CORE_ANSWER: "NOVA-7",
+      GAME_NAVIGATION_ANSWER: "VECTOR B"
+    })).toThrow("Invalid environment configuration");
   });
 
   it("does not mutate the supplied environment object", () => {
