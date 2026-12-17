@@ -27,8 +27,15 @@ export function createGeminiVoiceHandlers(input: {
       await input.engine.startMission(sessionId);
     },
     onPrompt: async ({ sessionId, text, sendText }) => {
-      const snapshot = await input.engine.getSession(sessionId);
-      if (!snapshot || !snapshot.language || !["puzzle_1", "puzzle_2", "puzzle_3"].includes(snapshot.status)) return;
+      let snapshot = await input.engine.getSession(sessionId);
+      if (!snapshot || !snapshot.language) return;
+      let navigationAccepted = false;
+      if (snapshot.status === "puzzle_3") {
+        const result = await input.engine.submitNavigation(sessionId, text);
+        if (result.session) snapshot = result.session;
+        navigationAccepted = result.accepted && snapshot.status === "won";
+      }
+      if (!["puzzle_1", "puzzle_2", "puzzle_3"].includes(snapshot.status) && !navigationAccepted) return;
       try {
         await input.dialogue.respond({
           sessionId,
