@@ -54,9 +54,9 @@ function safeDetails(details: Readonly<Record<string, string | number | boolean>
     if (/phone|body|token|secret|transcript|callSid|messageSid|number/i.test(key)) continue;
     if (typeof value === "string") {
       safe[key] = value
-        .replace(/\\+[1-9]\\d{7,14}/g, "[redacted]")
-        .replace(/\\b(?:AC|CA|SM|MG)[0-9a-f]{32}\\b/gi, "[redacted]")
-        .replace(/\\bBearer\\s+\\S+/gi, "Bearer [redacted]")
+        .replace(/\+[1-9]\d{7,14}/g, "[redacted]")
+        .replace(/\b(?:AC|CA|SM|MG)[0-9a-f]{32}\b/gi, "[redacted]")
+        .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
         .slice(0, 120);
     }
     else if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
