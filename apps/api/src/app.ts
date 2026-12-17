@@ -1,5 +1,6 @@
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyServerOptions } from "fastify";
+import type { Pool } from "pg";
 import type { GameEngine } from "./game-engine/index.js";
 import type { Language } from "./game-engine/types.js";
 import { MISSION_CONTENT } from "./mission/content.js";
@@ -10,7 +11,8 @@ import { registerTwilioVoiceRoutes, type TwilioVoiceOptions } from "./routes/twi
 import { DashboardTelemetryHub } from "./telemetry/hub.js";
 import { TwilioSmsClient, type TwilioSmsClientOptions } from "./twilio/messaging.js";
 import { registerTwilioFormParser } from "./twilio/form.js";
-import { TwilioSessionRegistry } from "./twilio/session-registry.js";
+import { PostgresTwilioSessionRegistry, TwilioSessionRegistry } from "./twilio/session-registry.js";
+import { PostgresGameStore } from "./persistence/postgres.js";
 
 export interface TwilioSmsOptions extends TwilioSmsClientOptions {
   readonly engine: GameEngine;
@@ -29,6 +31,7 @@ export interface BuildAppOptions {
   voice?: TwilioVoiceOptions;
   sms?: TwilioSmsOptions;
   dashboard?: DashboardOptions;
+  database?: Pool;
 }
 
 function speechFallback(language: "en" | "fr", delivered: boolean): string {
@@ -79,7 +82,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
   }
 
   const smsClient = options.sms ? new TwilioSmsClient(options.sms) : undefined;
-  const registry = new TwilioSessionRegistry();
+  const persistence = options.database ? new PostgresGameStore(options.database) : undefined;
+  const registry = persistence ? new PostgresTwilioSessionRegistry(persistence) : new TwilioSessionRegistry();
   if (options.voice || options.sms) registerTwilioFormParser(app);
 
   const telemetry = options.dashboard?.telemetry ??
@@ -102,6 +106,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
         registry,
         authToken: options.sms.authToken,
         publicBaseUrl: options.sms.publicBaseUrl,
+        ...(persistence ? { idempotencyStore: persistence } : {}),
         ...(telemetry ? { onTelemetry: telemetry.publish.bind(telemetry) } : {}),
         onSmsResult: ({ language, accepted }) => accepted
           ? MISSION_CONTENT[language].smsAccepted
@@ -136,7 +141,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
           catch (error) { app.log.warn({ err: error }, "Custom puzzle-one callback failed"); }
 
           if (!options.sms || !smsClient) return;
-          const binding = registry.getBySessionId(input.sessionId);
+          const binding = await registry.getBySessionId(input.sessionId);
           if (!binding) {
             await originalVoice.engine.disconnect(input.sessionId);
             input.sendText(MISSION_CONTENT[input.language].smsLinkFailureMessage, true);
