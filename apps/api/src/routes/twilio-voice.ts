@@ -111,6 +111,21 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
     };
 
     let messageChain: Promise<void> = Promise.resolve();
+    // ConversationRelay may reconnect after a transient network loss. Abort any
+    // in-flight model generation tied to this socket, but preserve the GameEngine
+    // session and dialogue history so the replacement socket can resume safely.
+    const interruptPendingSpeech = (): void => {
+      if (!initialized || !active) return;
+      void Promise.resolve(options.onInterrupt?.({
+        sessionId: active.sessionId,
+        callSid: active.callSid,
+        utterance: undefined,
+        durationMs: undefined
+      })).catch((error: unknown) => app.log.warn({ err: error }, "ConversationRelay disconnect callback failed"));
+    };
+    socket.on("close", interruptPendingSpeech);
+    socket.on("error", interruptPendingSpeech);
+
     socket.on("message", (data: Buffer | ArrayBuffer | Buffer[]) => {
       const raw = Array.isArray(data) ? Buffer.concat(data).toString("utf8") : Buffer.isBuffer(data) ? data.toString("utf8") : Buffer.from(data).toString("utf8");
       const message = parseRelayMessage(raw);
