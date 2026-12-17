@@ -49,7 +49,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
   });
 
   await app.register(websocket);
-  await registerHealthRoutes(app);
+  await registerHealthRoutes(app, options.database);
 
   if (options.sms && !options.voice) {
     throw new Error("Twilio SMS integration requires the matching Voice integration.");

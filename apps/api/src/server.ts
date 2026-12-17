@@ -9,10 +9,17 @@ import { MISSION_CONTENT, PRODUCTION_GAME_RULES } from "./mission/content.js";
 import { DashboardTelemetryHub } from "./telemetry/hub.js";
 import { GeminiDialogue } from "./gemini/dialogue.js";
 import { createGeminiVoiceHandlers } from "./gemini/voice-handlers.js";
+import { registerDashboardAssets } from "./dashboard-assets.js";
 
 async function startServer(): Promise<void> {
   const environment = loadEnvironment();
   const integration = resolveMissionIntegrationConfig(environment);
+  if (environment.NODE_ENV === "production" && !environment.DATABASE_URL) {
+    throw new Error("DATABASE_URL is required in production; persistent mission state cannot use in-memory storage.");
+  }
+  if (environment.NODE_ENV === "production" && !integration) {
+    throw new Error("Complete Gemini, Twilio Voice/SMS, public HTTPS/WSS, and dashboard configuration is required in production.");
+  }
   const logger = {
     level: environment.LOG_LEVEL,
     redact: {
@@ -105,6 +112,8 @@ async function startServer(): Promise<void> {
       throw error;
     }
   }
+
+  await registerDashboardAssets(app, "apps/dashboard/dist");
 
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     app.log.info({ signal }, "Shutting down API server");

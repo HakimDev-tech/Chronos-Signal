@@ -126,15 +126,21 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** no known critical defect in the documented automated domain and adapter scenarios. Live telephony and caller-perceived latency validation remain Phase 9 gates.
 
 ## Phase 9 — Deployment
-- [ ] Select hosting based on WebSocket and uptime requirements.
-- [ ] Configure production secrets and environment.
-- [ ] Deploy API and dashboard.
+- [x] Select hosting based on WebSocket and uptime requirements (Render paid Web Service; long-running process, public WSS, managed PostgreSQL).
+- [x] Add reproducible multi-stage Docker packaging for the API and dashboard.
+- [x] Serve the built dashboard and API from the same origin; retain WSS on the same public host.
+- [x] Add liveness (/health) and PostgreSQL-aware readiness (/ready) endpoints.
+- [x] Add Render Blueprint configuration without silently provisioning paid database resources.
+- [x] Document production secrets, Twilio webhook URLs, database setup, smoke tests, restart, rollback, and incident diagnosis.
+- [ ] Provision Render PostgreSQL and configure production secrets (requires account access and explicit resource provisioning).
+- [ ] Deploy the API and dashboard to a public Render service.
 - [ ] Configure public HTTPS/WSS URLs and Twilio webhooks.
 - [ ] Validate webhook signatures in production.
-- [ ] Run real-device end-to-end tests.
-- [ ] Document restart, rollback, and incident diagnosis.
+- [ ] Run real-device end-to-end tests and measure caller-perceived voice latency.
 
-**Exit criteria:** an external tester can complete a game through a public phone number.
+**Status:** Deployment packaging and operational documentation are implemented and locally validated. Public deployment, managed PostgreSQL provisioning, provider credentials, Twilio number configuration, and real-device validation remain external release gates. The Render Blueprint defines the web service but intentionally requires DATABASE_URL and provider secrets to be supplied; it does not create billable database infrastructure automatically.
+
+**Exit criteria:** an external tester can complete a game through a public phone number, with persistent PostgreSQL state and verified Twilio webhooks.
 
 ## Phase 10 — Hackathon submission
 - [ ] Prepare repeatable live demo.
