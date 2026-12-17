@@ -16,7 +16,8 @@ The public base URL is explicit configuration. Do not build the signature-valida
 
 ## Protocol behavior
 
-- TwiML enables DTMF detection, caller interruption, preemptible speech, and ConversationRelay application reconnect.
+- TwiML enables DTMF detection, caller interruption, preemptible speech, and ConversationRelay application reconnect. It declares English and French language profiles using Twilio's documented ElevenLabs defaults.
+- DTMF language selection sends a ConversationRelay language-switch message so both STT and TTS move to the selected language.
 - The internal game session ID is passed through a Parameter and recovered from setup.customParameters.
 - callSid is retained as a provider correlation key, not used as an authorization token.
 - prompt messages are forwarded only when last is not false. Partial transcript messages are ignored until a final turn is received.
@@ -26,7 +27,7 @@ The public base URL is explicit configuration. Do not build the signature-valida
 
 ## Security
 
-The adapter validates Twilio's legacy X-Twilio-Signature HMAC-SHA1 signature using the exact configured public URL and all received form parameters. The comparison is constant-time. A missing or invalid signature fails closed.
+The adapter validates Twilio's legacy X-Twilio-Signature HMAC-SHA1 signature using the exact configured public URL and all received form parameters. HTTP callbacks are validated against the configured HTTPS origin; the WebSocket handshake is validated against the exact WSS URL (including its WSS scheme). The comparison is constant-time. A missing or invalid signature fails closed.
 
 Twilio also documents shared-key signing with HMAC-SHA256. This adapter currently implements the legacy Auth Token HMAC-SHA1 scheme only. If shared-key signing is enabled for the account, extend the validator before enabling the integration.
 
