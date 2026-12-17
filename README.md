@@ -25,9 +25,9 @@ See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Developme
 
 ## Project status
 
-**Current milestone:** Phase 6 — Dashboard telemetry.
+**Current milestone:** Phase 7 — Bilingual narrative and puzzle content.
 
-The repository contains the deterministic game engine, a signed Twilio ConversationRelay transport adapter, and a streaming Gemini dialogue adapter. Provider credentials, public deployment, and live phone/SMS verification remain outstanding. The dashboard now has an authenticated, read-only telemetry implementation awaiting CI and merge.
+The repository contains the deterministic game engine, a signed Twilio ConversationRelay transport adapter, and a streaming Gemini dialogue adapter. Provider credentials, public deployment, and live phone/SMS verification remain outstanding. The authenticated, read-only telemetry dashboard is implemented and CI-validated; live browser verification remains part of deployment.
 
 ## Local development
 
