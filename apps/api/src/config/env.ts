@@ -6,6 +6,7 @@ const environmentSchema = z.object({
   HOST: z.string().trim().min(1).default("0.0.0.0"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  DASHBOARD_ACCESS_TOKEN: z.string().trim().min(32).optional(),
   GEMINI_API_KEY: z.string().trim().min(1).optional(),
   GEMINI_MODEL: z.string().trim().min(1).default("gemini-4-hydrogen"),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(7_000),
