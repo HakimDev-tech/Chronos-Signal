@@ -36,6 +36,8 @@ describe("DashboardTelemetryHub", () => {
     expect(snapshot.sessions[0]?.language).toBe("fr");
     expect(snapshot.events.map((event) => event.type)).toContain("language_selected");
     expect(messages.some((message) => (message as { type?: string }).type === "event")).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(messages.some((message) => (message as { type?: string }).type === "session_update")).toBe(true);
   });
 
   it("filters phone numbers, message bodies, tokens and transcripts from event details", () => {
