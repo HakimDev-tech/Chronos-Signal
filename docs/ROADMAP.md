@@ -9,21 +9,29 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [x] Define system boundaries and backend authority.
 - [x] Define session lifecycle and timer semantics.
 - [x] Record security, observability, persistence, and deployment constraints.
-- [ ] Review and merge the Phase 0 documentation branch.
+- [x] Review and merge the Phase 0 documentation baseline.
 
-**Exit criteria:** architecture and technology baseline reviewed; no unresolved foundational decision blocks Phase 1.
+**Status:** Complete. Architecture baseline merged into `main` in commit `fc8ff0620e223114ebffd65360c67b7bf494866f`.
 
-## Phase 1 — Backend foundation
-- [ ] Create npm workspace structure for API, dashboard, and shared contracts.
-- [ ] Configure strict TypeScript and lint/format conventions.
-- [ ] Configure Fastify application and health endpoint.
-- [ ] Configure environment parsing and startup validation.
-- [ ] Configure structured logging and global error handling.
-- [ ] Configure WebSocket infrastructure without provider-specific game logic.
-- [ ] Add Vitest and a minimal CI workflow.
-- [ ] Document local development and test commands.
+## Phase 1 — Backend and frontend foundation
+- [x] Create npm workspace structure for API, dashboard, and shared contracts.
+- [x] Configure strict shared TypeScript settings.
+- [x] Configure Fastify application and health endpoint.
+- [x] Configure environment parsing and startup validation.
+- [x] Configure structured logging and graceful shutdown.
+- [x] Register WebSocket infrastructure without provider-specific behavior.
+- [x] Add Vitest health and application lifecycle tests.
+- [x] Add React + Vite dashboard shell with explicit no-mock-data policy.
+- [x] Add shared API response contracts.
+- [x] Add local development documentation.
+- [x] Add a minimal GitHub Actions validation workflow.
+- [ ] Install dependencies and generate a committed package lockfile.
+- [ ] Run typecheck, tests, and production builds in a real Node/npm environment.
+- [ ] Confirm CI passes on the pull request.
 
-**Exit criteria:** clean install, reproducible startup, health check, passing tests, and CI.
+**Status:** Implementation scaffold committed to the Phase 1 branch. Exit criteria are not yet met: dependency installation, lockfile generation, and real build/test validation remain outstanding.
+
+**Exit criteria:** clean install, reproducible development startup, health check, passing tests, and green CI.
 
 ## Phase 2 — Game Engine
 - [ ] Define domain types and legal state transitions.
@@ -57,7 +65,7 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [ ] Implement narrow, server-validated tool/action interface.
 - [ ] Test consistency, interruption, invalid tool requests, and provider failure.
 
-**Exit criteria:** Elias is conversational and immersive without authority over game state.
+**Exit criteria:** Elias is conversational and immersive without having authority over game state.
 
 ## Phase 5 — SMS puzzle
 - [ ] Implement outbound clue delivery.
