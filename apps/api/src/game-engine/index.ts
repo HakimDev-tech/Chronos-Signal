@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PostgresGameStore, type PersistedSession } from "../persistence/postgres.js";
 import { isDtmfCharacter, nextDtmfProgress, normalizeAnswer, normalizeNavigationAnswer } from "./normalization.js";
 import {
   MISSION_DURATION_MS,
@@ -13,21 +14,7 @@ import {
   type TerminalReason
 } from "./types.js";
 
-interface MutableSession {
-  id: string;
-  status: SessionStatus;
-  language: Language | null;
-  createdAt: number;
-  missionStartedAt: number | null;
-  deadlineAt: number | null;
-  terminalReason: TerminalReason | null;
-  airlockInput: string;
-  powerCoreSolved: boolean;
-  navigationSolved: boolean;
-  events: GameEvent[];
-  timer: ReturnType<typeof setTimeout> | null;
-  timerGeneration: number;
-}
+interface MutableSession extends PersistedSession {}
 
 export interface GameEngineOptions {
   readonly rules: GameRules;
@@ -35,6 +22,7 @@ export interface GameEngineOptions {
   readonly createId?: () => string;
   readonly onEvent?: (event: GameEvent) => void;
   readonly onEventError?: (error: unknown, event: GameEvent) => void;
+  readonly store?: PostgresGameStore;
 }
 
 const ACTIVE_STATES: readonly SessionStatus[] = ["puzzle_1", "puzzle_2", "puzzle_3"];
@@ -53,6 +41,9 @@ export class GameEngine {
   private readonly onEvent: ((event: GameEvent) => void) | undefined;
   private readonly onEventError: ((error: unknown, event: GameEvent) => void) | undefined;
   private readonly eventListeners = new Set<(event: GameEvent) => void>();
+  private readonly store: PostgresGameStore | undefined;
+  private eventCursor = 0;
+  private readonly seenEventKeys = new Set<string>();
 
   constructor(options: GameEngineOptions) {
     const { rules } = options;
@@ -76,6 +67,7 @@ export class GameEngine {
     this.createId = options.createId ?? randomUUID;
     this.onEvent = options.onEvent;
     this.onEventError = options.onEventError;
+    this.store = options.store;
   }
 
   async createSession(): Promise<GameSessionSnapshot> {
@@ -97,8 +89,13 @@ export class GameEngine {
       timer: null,
       timerGeneration: 0
     };
-    this.sessions.set(id, session);
-    this.record(session, "session_created");
+    if (this.store) {
+      this.record(session, "session_created");
+      await this.store.create(session);
+    } else {
+      this.sessions.set(id, session);
+      this.record(session, "session_created");
+    }
     return this.snapshot(session);
   }
 
@@ -146,7 +143,7 @@ export class GameEngine {
     });
   }
 
-  async submitSms(sessionId: string, body: string): Promise<GameCommandResult> {
+  async submitSms(sessionId: string, body: string, messageSid?: string): Promise<GameCommandResult> {
     return this.command(sessionId, (session) => {
       if (session.status !== "puzzle_2") return this.rejectForState(session);
       if (typeof body !== "string" || !body.trim() || body.length > 1_000) {
@@ -162,7 +159,7 @@ export class GameEngine {
       session.status = "puzzle_3";
       this.record(session, "puzzle_solved", { puzzle: 2 });
       return this.accept(session);
-    });
+    }, messageSid);
   }
 
   async submitNavigation(sessionId: string, decision: string): Promise<GameCommandResult> {
@@ -221,9 +218,39 @@ export class GameEngine {
   }
 
   async listSessions(): Promise<readonly GameSessionSnapshot[]> {
-    const ids = [...this.sessions.keys()];
+    const ids = this.store ? await this.store.listIds() : [...this.sessions.keys()];
     const snapshots = await Promise.all(ids.map((id) => this.getSession(id)));
     return snapshots.filter((value): value is GameSessionSnapshot => value !== null);
+  }
+
+  async reconcileDeadlines(): Promise<void> {
+    if (!this.store) return;
+    const dueIds = await this.store.listDueIds(this.now());
+    await Promise.all(dueIds.map((id) => this.getSession(id)));
+  }
+
+  async initializeEventCursor(): Promise<void> {
+    if (this.store) this.eventCursor = await this.store.latestEventId();
+  }
+
+  async pollPersistedEvents(): Promise<void> {
+    if (!this.store) return;
+    const events = await this.store.listEventsAfter(this.eventCursor);
+    for (const entry of events) {
+      this.eventCursor = Math.max(this.eventCursor, entry.id);
+      const key = `${entry.event.sessionId}:${entry.event.sequence}`;
+      if (this.seenEventKeys.has(key)) continue;
+      this.seenEventKeys.add(key);
+      this.notify(entry.event);
+    }
+    if (this.seenEventKeys.size > 50_000) {
+      const keys = this.seenEventKeys.values();
+      for (let index = 0; index < 10_000; index += 1) {
+        const next = keys.next();
+        if (next.done) break;
+        this.seenEventKeys.delete(next.value);
+      }
+    }
   }
 
   dispose(): void {
@@ -234,8 +261,18 @@ export class GameEngine {
 
   private async command(
     sessionId: string,
-    operation: (session: MutableSession) => GameCommandResult
+    operation: (session: MutableSession) => GameCommandResult,
+    messageSid?: string
   ): Promise<GameCommandResult> {
+    if (this.store) {
+      const result = await this.store.withSession(sessionId, (session) => {
+        this.expireIfDue(session);
+        return operation(session);
+      }, messageSid);
+      if (!result.found) return { accepted: false, reason: "session_not_found", session: null };
+      if (result.duplicate) return { accepted: false, reason: "duplicate_message", session: null };
+      return result.value!;
+    }
     const session = this.sessions.get(sessionId);
     if (!session) return { accepted: false, reason: "session_not_found", session: null };
     return this.enqueue(session, () => {
@@ -244,10 +281,14 @@ export class GameEngine {
     });
   }
 
-  private async read<T>(
-    sessionId: string,
-    operation: (session: MutableSession) => T
-  ): Promise<T | null> {
+  private async read<T>(sessionId: string, operation: (session: MutableSession) => T): Promise<T | null> {
+    if (this.store) {
+      const result = await this.store.withSession(sessionId, (session) => {
+        this.expireIfDue(session);
+        return operation(session);
+      });
+      return result.found ? result.value : null;
+    }
     const session = this.sessions.get(sessionId);
     if (!session) return null;
     return this.enqueue(session, () => {
@@ -282,6 +323,7 @@ export class GameEngine {
   }
 
   private armDeadline(session: MutableSession): void {
+    if (this.store) return;
     this.clearDeadline(session);
     const generation = ++session.timerGeneration;
     const delay = Math.max(0, (session.deadlineAt ?? this.now()) - this.now());
@@ -338,6 +380,11 @@ export class GameEngine {
       data: Object.freeze({ ...data })
     });
     session.events.push(event);
+    this.seenEventKeys.add(`${event.sessionId}:${event.sequence}`);
+    this.notify(event);
+  }
+
+  private notify(event: GameEvent): void {
     const observers = [...this.eventListeners];
     if (this.onEvent) observers.unshift(this.onEvent);
     for (const observer of observers) {
