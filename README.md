@@ -25,7 +25,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Developme
 
 ## Project status
 
-**Current milestone:** Phase 4 — Gemini dialogue adapter.
+**Current milestone:** Phase 5 — Twilio SMS puzzle adapter.
 
 The repository contains the deterministic game engine, a signed Twilio ConversationRelay transport adapter, and a streaming Gemini dialogue adapter. Real provider credentials, public deployment, SMS integration, and dashboard telemetry remain outstanding.
 
