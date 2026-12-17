@@ -76,12 +76,14 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** Elias is conversational and immersive without having authority over game state.
 
 ## Phase 5 — SMS puzzle
-- [ ] Implement outbound clue delivery.
-- [ ] Verify inbound Twilio webhook signature.
-- [ ] Correlate inbound messages to active sessions.
-- [ ] Deduplicate provider retries.
-- [ ] Validate responses through the Game Engine.
-- [ ] Test invalid, delayed, duplicate, and out-of-session messages.
+- [x] Implement outbound clue delivery through the Twilio Messages API.
+- [x] Verify inbound Twilio webhook signatures using the existing validator and complete form parameter set.
+- [x] Correlate inbound messages to active sessions by CallSid and exact E.164 phone pair.
+- [x] Deduplicate provider retries by MessageSid, including concurrent duplicate requests.
+- [x] Validate responses through GameEngine.submitSms.
+- [x] Test invalid signatures, delayed messages, duplicate retries, wrong answers, and out-of-session senders.
+
+**Status:** Implementation prepared in feat/phase-5-twilio-sms. Outbound clue text remains injected configuration; no production schematic or answer is hardcoded. The session registry is process-local with a 10-minute TTL; inbound MessageSid deduplication is process-local with a 24-hour TTL and bounded capacity. Automated tests use mocked Twilio API responses and Fastify webhook injection. Live account/carrier delivery and public webhook verification remain untested. Awaiting CI validation and merge.
 
 **Exit criteria:** SMS puzzle works end to end under normal and retry conditions.
 
