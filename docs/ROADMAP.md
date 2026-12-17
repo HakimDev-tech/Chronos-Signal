@@ -45,7 +45,7 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [x] Implement win, loss, timeout, and disconnect behavior.
 - [x] Add unit and scenario tests.
 
-**Status:** Engine implementation and deterministic test suite are in the Phase 2 pull request. Final completion is conditional on the full Node.js 22/24 CI matrix passing. Puzzle answer values are injected configuration rather than hard-coded narrative assumptions. See [Game Engine contract](GAME_ENGINE.md).
+**Status:** Complete. Game Engine implementation merged in [PR #6](https://github.com/HakimDev-tech/Chronos-Signal/pull/6). Post-merge CI run [50094865586](https://github.com/HakimDev-tech/Chronos-Signal/actions/runs/50094865586) passed clean installation, typecheck, 33 tests, and production builds on Node.js 22 and 24. Puzzle answer values remain injected configuration; final narrative codes are intentionally deferred to Phase 7. See [Game Engine contract](GAME_ENGINE.md).
 
 **Exit criteria:** full game can be played through deterministic tests without Twilio or Gemini.
 
