@@ -35,8 +35,8 @@ describe("Twilio ConversationRelay adapter", () => {
     expect(parseRelayMessage("{")).toBeNull();
     expect(parseRelayMessage(JSON.stringify({ type: "dtmf", digit: "A" }))).toBeNull();
     expect(parseRelayMessage(JSON.stringify({
-      type: "setup", callSid: "CA123", customParameters: { sessionId: "session-1" }
-    }))).toMatchObject({ type: "setup", callSid: "CA123", sessionId: "session-1" });
+      type: "setup", sessionId: "VX-TWILIO-SESSION", callSid: "CA123", customParameters: { sessionId: "game-session-1" }
+    }))).toMatchObject({ type: "setup", callSid: "CA123", sessionId: "game-session-1" });
     expect(parseRelayMessage(JSON.stringify({ type: "prompt", voicePrompt: "hello", last: true })))
       .toMatchObject({ type: "prompt", voicePrompt: "hello", last: true });
   });
