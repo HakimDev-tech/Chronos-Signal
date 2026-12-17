@@ -4,6 +4,7 @@ export interface TwilioSmsClientOptions {
   readonly fromNumber?: string;
   readonly messagingServiceSid?: string;
   readonly fetcher?: typeof fetch;
+  readonly timeoutMs?: number;
 }
 
 export interface SendSmsInput {
@@ -26,6 +27,7 @@ export class TwilioSmsClient {
   private readonly fromNumber: string | undefined;
   private readonly messagingServiceSid: string | undefined;
   private readonly fetcher: typeof fetch;
+  private readonly timeoutMs: number;
 
   constructor(options: TwilioSmsClientOptions) {
     if (!ACCOUNT_SID.test(options.accountSid)) throw new Error("A valid Twilio Account SID is required.");
@@ -42,6 +44,10 @@ export class TwilioSmsClient {
     this.fromNumber = options.fromNumber;
     this.messagingServiceSid = options.messagingServiceSid;
     this.fetcher = options.fetcher ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? 5_000;
+    if (!Number.isInteger(this.timeoutMs) || this.timeoutMs < 500 || this.timeoutMs > 15_000) {
+      throw new Error("Twilio SMS timeout must be between 500 and 15000 milliseconds.");
+    }
   }
 
   async send(input: SendSmsInput): Promise<SentSms> {
@@ -54,17 +60,24 @@ export class TwilioSmsClient {
 
     const url = `https://api.twilio.com/2010-04-01/Accounts/${this.accountSid}/Messages.json`;
     const authorization = Buffer.from(`${this.accountSid}:${this.authToken}`).toString("base64");
-    const response = await this.fetcher(url, {
-      method: "POST",
-      headers: {
-        authorization: `Basic ${authorization}`,
-        "content-type": "application/x-www-form-urlencoded"
-      },
-      body: form.toString()
-    });
-    if (!response.ok) throw new Error(`Twilio Messages API returned HTTP ${response.status}.`);
-
-    const payload: unknown = await response.json();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(new Error("Twilio SMS request timed out.")), this.timeoutMs);
+    let payload: unknown;
+    try {
+      const response = await this.fetcher(url, {
+        method: "POST",
+        headers: {
+          authorization: `Basic ${authorization}`,
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        body: form.toString(),
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error(`Twilio Messages API returned HTTP ${response.status}.`);
+      payload = await response.json();
+    } finally {
+      clearTimeout(timeout);
+    }
     if (!payload || typeof payload !== "object") throw new Error("Twilio Messages API returned an invalid response.");
     const message = payload as { sid?: unknown; status?: unknown };
     if (typeof message.sid !== "string" || !message.sid.startsWith("SM")) {
