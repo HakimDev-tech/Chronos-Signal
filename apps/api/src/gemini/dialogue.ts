@@ -24,6 +24,7 @@ interface SessionConversation {
   turns: Turn[];
   controller: AbortController | null;
   generation: number;
+  interrupted: boolean;
 }
 
 const API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse";
@@ -94,7 +95,7 @@ export class GeminiDialogue {
     readonly sendText: SendSpeech;
   }): Promise<void> {
     this.endSession(input.sessionId);
-    const session: SessionConversation = { turns: [], controller: null, generation: 0 };
+    const session: SessionConversation = { turns: [], controller: null, generation: 0, interrupted: false };
     this.sessions.set(input.sessionId, session);
     const opening = input.language === "fr"
       ? "Commence le briefing de mission. Présente-toi brièvement, décris l'urgence à bord et demande à l'opérateur de te guider. Ne révèle aucune solution."
@@ -119,6 +120,7 @@ export class GeminiDialogue {
     const session = this.sessions.get(sessionId);
     if (!session) return;
     session.generation += 1;
+    session.interrupted = true;
     session.controller?.abort(new Error("Speech interrupted by caller."));
     session.controller = null;
   }
@@ -140,6 +142,7 @@ export class GeminiDialogue {
     sendText: SendSpeech
   ): Promise<void> {
     session.controller?.abort(new Error("Superseded by a newer turn."));
+    session.interrupted = false;
     const controller = new AbortController();
     session.controller = controller;
     const generation = ++session.generation;
@@ -201,9 +204,12 @@ export class GeminiDialogue {
       if (controller.signal.aborted || generation !== session.generation) return;
       const finalText = fullText.trim();
       if (!finalText) throw new Error("Gemini returned no speech text.");
-      sendText(pending || finalText.slice(-90), true);
+      sendText(pending || finalText, true);
       session.turns.push({ role: "player", text: playerText }, { role: "elias", text: finalText });
       session.turns = session.turns.slice(-this.maxHistoryTurns * 2);
+    } catch (error) {
+      if (session.interrupted || generation !== session.generation) return;
+      throw error;
     } finally {
       clearTimeout(timeout);
       if (session.controller === controller) session.controller = null;
