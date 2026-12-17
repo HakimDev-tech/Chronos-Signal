@@ -35,15 +35,17 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** clean reproducible install with `npm ci`, supported Node.js matrix green, API health check, passing tests, and production builds.
 
 ## Phase 2 — Game Engine
-- [ ] Define domain types and legal state transitions.
-- [ ] Implement session creation and lifecycle.
-- [ ] Implement server-authoritative 165-second deadline.
-- [ ] Implement serialized per-session event processing.
-- [ ] Implement puzzle 1 DTMF validation.
-- [ ] Implement puzzle 2 SMS validation.
-- [ ] Implement puzzle 3 navigation decision.
-- [ ] Implement win, loss, timeout, and disconnect behavior.
-- [ ] Add unit and scenario tests.
+- [x] Define domain types and legal state transitions.
+- [x] Implement session creation and lifecycle.
+- [x] Implement server-authoritative 165-second deadline.
+- [x] Implement serialized per-session event processing.
+- [x] Implement puzzle 1 DTMF validation.
+- [x] Implement puzzle 2 SMS validation.
+- [x] Implement puzzle 3 navigation decision.
+- [x] Implement win, loss, timeout, and disconnect behavior.
+- [x] Add unit and scenario tests.
+
+**Status:** Engine implementation and deterministic test suite are in the Phase 2 pull request. Final completion is conditional on the full Node.js 22/24 CI matrix passing. Puzzle answer values are injected configuration rather than hard-coded narrative assumptions. See [Game Engine contract](GAME_ENGINE.md).
 
 **Exit criteria:** full game can be played through deterministic tests without Twilio or Gemini.
 
