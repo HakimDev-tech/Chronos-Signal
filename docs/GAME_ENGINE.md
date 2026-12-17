@@ -32,7 +32,7 @@ Language selection is captured before briefing. The 165-second clock begins only
 
 - The engine stores an absolute server-side deadline: `missionStartedAt + 165000`.
 - Remaining time is derived from `max(0, deadlineAt - now())`; no decrementing counter is authoritative.
-- A server timer emits timeout even if the player sends no further input.
+- A server timer emits timeout even if the player sends no further input; if a wall-clock adjustment causes an early callback, the timer is re-armed for the remaining interval.
 - Every command and session read re-checks the absolute deadline. Input at or after the deadline cannot solve a puzzle even if the timeout callback is delayed.
 - Timer callbacks and player commands are serialized through the same per-session queue.
 - Winning, losing, disconnecting, or closing clears the timer.
