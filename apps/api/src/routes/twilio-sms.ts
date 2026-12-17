@@ -51,7 +51,7 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
     const from = form.From;
     const to = form.To;
     const body = form.Body;
-    if (!messageSid || !from || !to || !/^\\+[1-9]\\d{7,14}$/.test(from) || !/^\\+[1-9]\\d{7,14}$/.test(to) || typeof body !== "string" || body.length > 1_600) {
+    if (!messageSid || !from || !to || !/^\+[1-9]\d{7,14}$/.test(from) || !/^\+[1-9]\d{7,14}$/.test(to) || typeof body !== "string" || body.length > 1_600) {
       return reply.code(400).send({ error: { code: "INVALID_SMS_PAYLOAD", message: "Invalid request" } });
     }
 
