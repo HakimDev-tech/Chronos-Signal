@@ -1,0 +1,92 @@
+import type { FastifyInstance } from "fastify";
+import type { GameEngine } from "../game-engine/index.js";
+import { asTwilioForm } from "../twilio/form.js";
+import { TwilioSessionRegistry } from "../twilio/session-registry.js";
+import { validateTwilioSignature } from "../twilio/signature.js";
+
+export interface TwilioSmsWebhookOptions {
+  readonly engine: GameEngine;
+  readonly registry: TwilioSessionRegistry;
+  readonly authToken: string;
+  readonly publicBaseUrl: string;
+  readonly deduplicationTtlMs?: number;
+  readonly maxDeduplicationEntries?: number;
+}
+
+const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+
+export async function registerTwilioSmsRoutes(app: FastifyInstance, options: TwilioSmsWebhookOptions): Promise<void> {
+  const publicUrl = new URL(options.publicBaseUrl);
+  if (
+    publicUrl.protocol !== "https:" || publicUrl.pathname !== "/" ||
+    publicUrl.search || publicUrl.hash || publicUrl.username || publicUrl.password
+  ) throw new Error("Twilio SMS publicBaseUrl must be an HTTPS origin without path, query, or credentials.");
+  if (!options.authToken.trim()) throw new Error("Twilio Auth Token is required.");
+
+  const deduplicationTtlMs = options.deduplicationTtlMs ?? 24 * 60 * 60_000;
+  const maxDeduplicationEntries = options.maxDeduplicationEntries ?? 20_000;
+  if (!Number.isInteger(deduplicationTtlMs) || deduplicationTtlMs < 60_000) {
+    throw new Error("SMS deduplication TTL must be at least one minute.");
+  }
+  if (!Number.isInteger(maxDeduplicationEntries) || maxDeduplicationEntries < 100) {
+    throw new Error("SMS deduplication capacity must be at least 100 entries.");
+  }
+
+  const processed = new Map<string, number>();
+  const inFlight = new Set<string>();
+
+  app.post("/twilio/sms/inbound", async (request, reply) => {
+    const form = asTwilioForm(request.body);
+    const signature = request.headers["x-twilio-signature"];
+    const requestUrl = new URL(request.url, publicUrl.origin).toString();
+    const valid = validateTwilioSignature(
+      options.authToken,
+      typeof signature === "string" ? signature : undefined,
+      requestUrl,
+      form
+    );
+    if (!valid) return reply.code(403).send({ error: { code: "INVALID_TWILIO_SIGNATURE", message: "Forbidden" } });
+
+    const messageSid = form.MessageSid;
+    const from = form.From;
+    const to = form.To;
+    const body = form.Body;
+    if (!messageSid || !from || !to || typeof body !== "string" || body.length > 1_000) {
+      return reply.code(400).send({ error: { code: "INVALID_SMS_PAYLOAD", message: "Invalid request" } });
+    }
+
+    const now = Date.now();
+    for (const [sid, expiresAt] of processed) {
+      if (expiresAt <= now) processed.delete(sid);
+    }
+    if (processed.has(messageSid) || inFlight.has(messageSid)) {
+      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(EMPTY_TWIML);
+    }
+
+    inFlight.add(messageSid);
+    try {
+      const binding = options.registry.getByPhonePair(from, to);
+      if (binding) {
+        const snapshot = await options.engine.getSession(binding.sessionId);
+        if (snapshot?.status === "puzzle_2") {
+          // The engine is the sole validator. Wrong answers are still consumed
+          // exactly once; provider retries must not duplicate domain events.
+          await options.engine.submitSms(binding.sessionId, body);
+        }
+      }
+
+      processed.set(messageSid, now + deduplicationTtlMs);
+      while (processed.size > maxDeduplicationEntries) {
+        const oldest = processed.keys().next().value;
+        if (oldest === undefined) break;
+        processed.delete(oldest);
+      }
+      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(EMPTY_TWIML);
+    } catch (error) {
+      app.log.error({ err: error }, "Inbound Twilio SMS processing failed");
+      return reply.code(500).send({ error: { code: "SMS_PROCESSING_FAILED", message: "Temporary processing failure" } });
+    } finally {
+      inFlight.delete(messageSid);
+    }
+  });
+}
