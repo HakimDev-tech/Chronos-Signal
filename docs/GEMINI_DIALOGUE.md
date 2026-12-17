@@ -4,7 +4,7 @@
 
 The Gemini adapter generates Elias's spoken dialogue for Twilio ConversationRelay. It does not import Twilio SDK types and has no direct Game Engine mutation API. The model receives a minimal snapshot containing the current session status and remaining mission time. It never receives accepted puzzle answers or secret rule values.
 
-The model is intentionally configured without tools or function declarations. Player keypad input and future SMS/navigation answers are routed directly through deterministic backend handlers. The model cannot advance puzzles, alter the deadline, or declare outcomes.
+The model is intentionally configured without tools or function declarations. Player keypad input, SMS answers, and spoken navigation decisions are routed directly through deterministic backend handlers. In the navigation phase, the final transcript is submitted verbatim to the Game Engine for exact answer validation; only the returned terminal snapshot can authorize victory dialogue. The model cannot advance puzzles, alter the deadline, or declare outcomes.
 
 ## Provider and model
 
