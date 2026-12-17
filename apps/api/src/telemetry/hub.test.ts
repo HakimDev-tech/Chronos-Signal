@@ -55,16 +55,17 @@ describe("DashboardTelemetryHub", () => {
     expect(event.details).toEqual({ durationMs: 320, phase: "briefing" });
   });
 
-  it("bounds the in-memory event history", () => {
+  it("bounds the in-memory event history", async () => {
     const { hub } = createHub(20);
     for (let index = 0; index < 25; index += 1) {
       hub.publish({ type: "sample", details: { index } });
     }
-    expect(hub.snapshot()).resolves.toMatchObject({
-      type: "snapshot",
-      events: expect.arrayContaining([expect.objectContaining({ details: { index: 24 } })])
-    });
-    return expect(hub.snapshot()).resolves.toMatchObject({ events: expect.arrayContaining([expect.objectContaining({ sequence: 25 })]) });
+    const snapshot = await hub.snapshot();
+    expect(snapshot.type).toBe("snapshot");
+    if (snapshot.type !== "snapshot") return;
+    expect(snapshot.events).toHaveLength(20);
+    expect(snapshot.events[0]?.sequence).toBe(6);
+    expect(snapshot.events.at(-1)?.details).toEqual({ index: 24 });
   });
 
   it("publishes authoritative remaining time in heartbeat messages", async () => {
