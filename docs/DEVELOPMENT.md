@@ -81,6 +81,7 @@ npm run build
 | TWILIO_PUBLIC_BASE_URL | — | Public HTTPS origin used for signed webhooks |
 | TWILIO_WEBSOCKET_URL | — | Public WSS ConversationRelay endpoint |
 | TWILIO_SMS_PUZZLE_CLUE | — | Injected outbound schematic/clue text, up to 1600 characters |
+| DASHBOARD_ACCESS_TOKEN | — | Shared dashboard access token, minimum 32 characters |
 
 Invalid values fail API startup with a configuration error. Twilio and Gemini integrations are composed explicitly through buildApp after production game rules and narrative content are loaded; setting credentials alone does not enable provider routes. Do not commit real credentials or local environment files.
 
