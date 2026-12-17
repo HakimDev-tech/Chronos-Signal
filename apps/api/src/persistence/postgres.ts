@@ -169,7 +169,7 @@ export class PostgresGameStore {
 
   async registerBinding(input: { callSid: string; sessionId: string; playerNumber: string; twilioNumber: string; ttlMs: number }): Promise<boolean> {
     const result = await this.pool.query(
-      `WITH cleanup AS (DELETE FROM twilio_session_bindings WHERE expires_at <= $1)
+      `WITH cleanup AS (DELETE FROM twilio_session_bindings WHERE expires_at <= $1 RETURNING call_sid)
        INSERT INTO twilio_session_bindings (call_sid,session_id,player_number,twilio_number,created_at,expires_at)
        VALUES ($2,$3,$4,$5,$1,$1+$6)
        ON CONFLICT DO NOTHING RETURNING call_sid`,
