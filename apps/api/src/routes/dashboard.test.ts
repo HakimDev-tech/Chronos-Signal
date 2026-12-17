@@ -20,24 +20,6 @@ describe("DashboardTicketStore", () => {
     now += 5_000;
     expect(tickets.consume(ticket)).toBe(false);
   });
-  it("rate-limits repeated authentication attempts from one IP", async () => {
-    const engine = new GameEngine({
-      rules: { airlockSequence: "1973", powerCoreAnswer: "NOVA-7", navigationAnswer: "VECTOR B" }
-    });
-    engines.push(engine);
-    const app = await buildApp({ dashboard: { engine, accessToken: ACCESS_TOKEN } });
-    apps.push(app);
-    let lastStatus = 0;
-    for (let index = 0; index < 11; index += 1) {
-      const response = await app.inject({
-        method: "POST", url: "/dashboard/session",
-        headers: { authorization: "Bearer invalid-token" }
-      });
-      lastStatus = response.statusCode;
-    }
-    expect(lastStatus).toBe(429);
-  });
-
 });
 
 describe("dashboard authentication endpoint", () => {
@@ -66,6 +48,24 @@ describe("dashboard authentication endpoint", () => {
     expect(accepted.statusCode).toBe(200);
     expect(accepted.json()).toMatchObject({ expiresInSeconds: 30 });
     expect(typeof accepted.json<{ ticket: string }>().ticket).toBe("string");
+  });
+
+  it("rate-limits repeated authentication attempts from one IP", async () => {
+    const engine = new GameEngine({
+      rules: { airlockSequence: "1973", powerCoreAnswer: "NOVA-7", navigationAnswer: "VECTOR B" }
+    });
+    engines.push(engine);
+    const app = await buildApp({ dashboard: { engine, accessToken: ACCESS_TOKEN } });
+    apps.push(app);
+    let lastStatus = 0;
+    for (let index = 0; index < 11; index += 1) {
+      const response = await app.inject({
+        method: "POST", url: "/dashboard/session",
+        headers: { authorization: "Bearer invalid-token" }
+      });
+      lastStatus = response.statusCode;
+    }
+    expect(lastStatus).toBe(429);
   });
 
   it("rejects weak dashboard access tokens at registration", async () => {
