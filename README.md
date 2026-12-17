@@ -29,8 +29,6 @@ See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Developme
 
 The repository contains the deterministic game engine, a signed Twilio ConversationRelay transport adapter, and a streaming Gemini dialogue adapter. Real provider credentials, public deployment, SMS integration, and dashboard telemetry remain outstanding.
 
-Phase 1 is not considered complete until dependency installation, lockfile generation, type checks, tests, and production builds have been verified in CI.
-
 ## Local development
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for requirements and commands.
