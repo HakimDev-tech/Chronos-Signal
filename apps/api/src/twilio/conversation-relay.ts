@@ -81,7 +81,9 @@ export function createConversationRelayTwiML(input: {
   const greeting = input.welcomeGreeting ? ' welcomeGreeting="' + escapeXml(input.welcomeGreeting) + '"' : "";
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<Response>\n  <Connect action="' + escapeXml(input.completionUrl) + '">\n' +
-    '    <ConversationRelay url="' + escapeXml(input.websocketUrl) + '" language="en-US" dtmfDetection="true" interruptible="any" preemptible="true" applicationReconnect="true"' + greeting + '>\n' +
+    '    <ConversationRelay url="' + escapeXml(input.websocketUrl) + '" language="en-US" ttsProvider="ElevenLabs" transcriptionProvider="Deepgram" speechModel="nova-3-general" dtmfDetection="true" interruptible="any" preemptible="true" applicationReconnect="true"' + greeting + '>\n' +
+    '      <Language code="en-US" ttsProvider="ElevenLabs" voice="UgBBYS2sOqTuMpoF3BR0" transcriptionProvider="Deepgram" speechModel="nova-3-general" />\n' +
+    '      <Language code="fr-FR" ttsProvider="ElevenLabs" voice="a5n9pJUnAhX4fn7lx3uo" transcriptionProvider="Deepgram" speechModel="nova-3-general" />\n' +
     '      <Parameter name="sessionId" value="' + escapeXml(input.sessionId) + '" />\n' +
     '    </ConversationRelay>\n  </Connect>\n</Response>';
 }
@@ -90,4 +92,8 @@ export function languageFromSelectionDigit(digit: string): Language | null {
   if (digit === "1") return "en";
   if (digit === "2") return "fr";
   return null;
+}
+
+export function languageCode(language: Language): string {
+  return language === "fr" ? "fr-FR" : "en-US";
 }
