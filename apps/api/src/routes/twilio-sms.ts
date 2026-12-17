@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { GameEngine } from "../game-engine/index.js";
+import type { Language } from "../game-engine/types.js";
 import { asTwilioForm } from "../twilio/form.js";
 import { TwilioSessionRegistry } from "../twilio/session-registry.js";
 import { validateTwilioSignature } from "../twilio/signature.js";
@@ -12,9 +13,20 @@ export interface TwilioSmsWebhookOptions {
   readonly deduplicationTtlMs?: number;
   readonly maxDeduplicationEntries?: number;
   readonly onTelemetry?: (input: { type: string; sessionId: string | null; details: Readonly<Record<string, string | number | boolean>> }) => void;
+  readonly onSmsResult?: (input: { language: Language; accepted: boolean }) => string | undefined;
 }
 
 const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+function messageTwiml(message: string): string {
+  return '<?xml version="1.0" encoding="UTF-8"?><Response><Message>' +
+    escapeXml(message) + '</Message></Response>';
+}
 
 export async function registerTwilioSmsRoutes(app: FastifyInstance, options: TwilioSmsWebhookOptions): Promise<void> {
   const publicUrl = new URL(options.publicBaseUrl);
@@ -61,11 +73,14 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
       if (expiresAt <= now) processed.delete(sid);
     }
     if (processed.has(messageSid) || inFlight.has(messageSid)) {
-      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(EMPTY_TWIML);
+      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(
+        replyMessage ? messageTwiml(replyMessage) : EMPTY_TWIML
+      );
     }
 
     inFlight.add(messageSid);
     try {
+      let replyMessage: string | undefined;
       const binding = options.registry.getByPhonePair(from, to);
       if (!binding) {
         options.onTelemetry?.({ type: "sms_inbound_unmatched", sessionId: null, details: { bodyLength: body.length } });
@@ -80,6 +95,8 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
             sessionId: binding.sessionId,
             details: { bodyLength: body.length, reason: result.reason ?? "accepted" }
           });
+          const language = result.session?.language ?? snapshot.language;
+          if (language) replyMessage = options.onSmsResult?.({ language, accepted: result.accepted });
         } else {
           options.onTelemetry?.({
             type: "sms_inbound_ignored", sessionId: binding.sessionId,
