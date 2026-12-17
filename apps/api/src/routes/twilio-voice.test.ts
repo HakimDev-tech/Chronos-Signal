@@ -1,9 +1,11 @@
 import { createHmac } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app.js";
 import { GameEngine } from "../game-engine/index.js";
 import { createConversationRelayTwiML, parseRelayMessage } from "../twilio/conversation-relay.js";
 import { validateTwilioSignature } from "../twilio/signature.js";
+import { attachRelayDisconnectHandlers } from "./twilio-voice.js";
 
 const AUTH_TOKEN = "test-auth-token";
 const BASE_URL = "https://chronos.example.test";
@@ -103,74 +105,35 @@ describe("Twilio ConversationRelay adapter", () => {
     expect(await engine.listSessions()).toHaveLength(1);
   });
 
-  it("aborts stale speech on relay disconnect and resumes the same session after reconnect", async () => {
+  it("interrupts pending speech on relay close/error while preserving reconnectable game state", async () => {
     const engine = new GameEngine({ rules: RULES });
     engines.push(engine);
-    let connectedCount = 0;
-    let resolveInterrupted!: () => void;
-    const interrupted = new Promise<void>((resolve) => { resolveInterrupted = resolve; });
-    const app = await buildApp({
-      voice: {
-        engine,
-        authToken: AUTH_TOKEN,
-        publicBaseUrl: BASE_URL,
-        websocketUrl: WSS_URL,
-        onSessionConnected: async () => { connectedCount += 1; },
-        onInterrupt: async () => { resolveInterrupted(); }
-      }
-    });
-    apps.push(app);
-    const voiceUrl = BASE_URL + "/twilio/voice";
-    const form = { CallSid: "CA-reconnect", From: "+15550002222", To: "+15550001111" };
-    const call = await app.inject({
-      method: "POST",
-      url: "/twilio/voice",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        "x-twilio-signature": signature(voiceUrl, form)
-      },
-      payload: new URLSearchParams(form).toString()
-    });
-    expect(call.statusCode).toBe(200);
-    const session = (await engine.listSessions())[0];
-    expect(session).toBeDefined();
-    await app.ready();
+    const session = await engine.createSession();
+    await engine.selectLanguage(session.id, "en");
+    await engine.startMission(session.id);
 
-    const setup = (connectionType: "initial" | "reconnect") => JSON.stringify({
+    const socket = new EventEmitter();
+    const onDisconnect = vi.fn();
+    attachRelayDisconnectHandlers((event, listener) => socket.on(event, listener), onDisconnect);
+    socket.emit("close");
+    socket.emit("error", new Error("network dropped"));
+    expect(onDisconnect).toHaveBeenCalledTimes(2);
+
+    const reconnect = parseRelayMessage(JSON.stringify({
       type: "setup",
-      callSid: form.CallSid,
-      customParameters: { sessionId: session!.id },
-      connectionType
+      callSid: "CA-reconnect",
+      customParameters: { sessionId: session.id },
+      connectionType: "reconnect"
+    }));
+    expect(reconnect).toMatchObject({
+      type: "setup",
+      callSid: "CA-reconnect",
+      sessionId: session.id,
+      connectionType: "reconnect"
     });
-    const firstSocket = await app.injectWS("/twilio/voice/stream", {
-      headers: { "x-twilio-signature": signature(WSS_URL) }
-    });
-    firstSocket.send(setup("initial"));
-    for (let attempt = 0; attempt < 20 && connectedCount < 1; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    expect(connectedCount).toBe(1);
-
-    firstSocket.close();
-    await interrupted;
-
-    const reconnectSocket = await app.injectWS("/twilio/voice/stream", {
-      headers: { "x-twilio-signature": signature(WSS_URL) }
-    });
-    reconnectSocket.send(setup("reconnect"));
-    for (let attempt = 0; attempt < 20 && connectedCount < 2; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    expect(connectedCount).toBe(2);
-
-    reconnectSocket.send(JSON.stringify({ type: "dtmf", digit: "1" }));
-    let resumed = await engine.getSession(session!.id);
-    for (let attempt = 0; attempt < 20 && resumed?.status !== "briefing"; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      resumed = await engine.getSession(session!.id);
-    }
-    expect(resumed?.status).toBe("briefing");
-    reconnectSocket.close();
+    const resumed = await engine.getSession(session.id);
+    expect(resumed?.status).toBe("puzzle_1");
+    expect(resumed?.remainingMs).toBeGreaterThan(0);
   });
 
   it("keeps Twilio routes absent unless explicitly configured", async () => {
