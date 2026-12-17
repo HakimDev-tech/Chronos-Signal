@@ -25,14 +25,6 @@ See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Mission C
 
 ## Project status
 
-**Current milestone:** Phase 8 â€” Reliability, concurrency, and latency hardening.
+**Current milestone:** Phase 9 â€” Deployment packaging and production readiness. Public deployment and real-phone verification are still pending.
 
-The repository contains the deterministic game engine, signed Twilio ConversationRelay and SMS adapters, a streaming Gemini dialogue adapter, the bilingual Chronos-7 mission, and an authenticated read-only telemetry dashboard. Production integrations activate only when the complete provider configuration is supplied. Live credentials, public deployment, real phone/SMS verification, and browser verification remain outstanding.
-
-## Local development
-
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for requirements and commands.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+The repository contains t¶»§q«^

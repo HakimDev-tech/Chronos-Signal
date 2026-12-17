@@ -58,3 +58,6 @@ jobs:
 
       - name: Build workspaces
         run: npm run build
+
+      - name: Build production Docker image
+        run: docker build --tag chronos-signal:ci .
