@@ -2,12 +2,12 @@
 
 Voice-first audio escape room for the Twilio Voice AI Hackathon — Track 2: Voice-First NPC.
 
-The player calls a phone number and acts as a ground operator guiding an astronaut through a critical 165-second mission. The experience combines a conversational NPC, DTMF keypad input, SMS-based puzzle interaction, and a live operations dashboard.
+The player calls a phone number and acts as a ground operator guiding flight engineer Elias through a critical 165-second mission. The experience combines a conversational NPC, DTMF keypad input, SMS-based puzzle interaction, and a live operations dashboard.
 
 ## Product objectives
 
 - Deliver a complete, replayable phone-call game.
-- Make the astronaut character responsive and consistent.
+- Make the flight engineer NPC responsive and consistent.
 - Keep all game rules and outcomes authoritative on the backend.
 - Support English and French.
 - Expose real operational telemetry in the dashboard.
@@ -21,13 +21,13 @@ The player calls a phone number and acts as a ground operator guiding an astrona
 5. Provider integrations are isolated behind adapters.
 6. Critical behavior is tested independently of external providers.
 
-See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Development](docs/DEVELOPMENT.md), and [ADR-001: Technology Stack](docs/decisions/ADR-001-technology-stack.md).
+See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Mission Content](docs/MISSION_CONTENT.md), [Development](docs/DEVELOPMENT.md), and [ADR-001: Technology Stack](docs/decisions/ADR-001-technology-stack.md).
 
 ## Project status
 
-**Current milestone:** Phase 7 — Bilingual narrative and puzzle content.
+**Current milestone:** Phase 8 — Reliability, concurrency, and latency hardening.
 
-The repository contains the deterministic game engine, a signed Twilio ConversationRelay transport adapter, and a streaming Gemini dialogue adapter. Provider credentials, public deployment, and live phone/SMS verification remain outstanding. The authenticated, read-only telemetry dashboard is implemented and CI-validated; live browser verification remains part of deployment.
+The repository contains the deterministic game engine, signed Twilio ConversationRelay and SMS adapters, a streaming Gemini dialogue adapter, the bilingual Chronos-7 mission, and an authenticated read-only telemetry dashboard. Production integrations activate only when the complete provider configuration is supplied. Live credentials, public deployment, real phone/SMS verification, and browser verification remain outstanding.
 
 ## Local development
 
