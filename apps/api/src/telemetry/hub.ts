@@ -132,6 +132,7 @@ export class DashboardTelemetryHub {
         terminalReason: session.terminalReason,
         progress: {
           airlockInputLength: session.progress.airlockInput.length,
+          airlockSolved: session.events.some((event) => event.type === "puzzle_solved" && event.data.puzzle === 1),
           powerCoreSolved: session.progress.powerCoreSolved,
           navigationSolved: session.progress.navigationSolved
         }
@@ -164,7 +165,7 @@ export class DashboardTelemetryHub {
         voiceSamples: voiceLatencies.length,
         voiceAverageMs: average(voiceLatencies)
       },
-      errorsLast15m: recentEvents.filter((event) => event.type.endsWith("_failed") || event.type.endsWith("_error")).length,
+      errorsLast15m: recentEvents.filter((event) => event.type === "ai_response_failed" || event.type === "sms_failed" || event.type.endsWith("_error")).length,
       events: [...recentEvents].reverse().slice(0, 100)
     };
   }
