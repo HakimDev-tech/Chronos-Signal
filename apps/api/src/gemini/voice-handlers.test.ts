@@ -57,4 +57,35 @@ describe("Gemini voice handlers", () => {
       engine.dispose();
     }
   });
+  it("validates spoken navigation in the Game Engine before allowing victory dialogue", async () => {
+    const engine = new GameEngine({
+      rules: { airlockSequence: "1973", powerCoreAnswer: "CORE-OK", navigationAnswer: "VECTOR B" },
+      createId: () => "navigation-session"
+    });
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(eventStream("The station is ready."))
+      .mockResolvedValueOnce(eventStream("We made it. The station is safe."));
+    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
+    const handlers = createGeminiVoiceHandlers({ engine, dialogue });
+    const sendText = vi.fn();
+    try {
+      await engine.createSession();
+      await engine.selectLanguage("navigation-session", "en");
+      await handlers.onLanguageSelected?.({
+        sessionId: "navigation-session", callSid: "CA789", language: "en", sendText
+      });
+      for (const digit of "1973") await engine.submitDtmf("navigation-session", digit);
+      await engine.submitSms("navigation-session", "CORE-OK");
+      await handlers.onPrompt?.({
+        sessionId: "navigation-session", callSid: "CA789",
+        text: "VECTOR B", language: "en-US", sendText
+      });
+      expect((await engine.getSession("navigation-session"))?.status).toBe("won");
+      const victoryRequest = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+      expect(victoryRequest.system_instruction).toContain("status=won");
+    } finally {
+      engine.dispose();
+    }
+  });
+
 });
