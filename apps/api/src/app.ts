@@ -1,6 +1,8 @@
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import type { GameEngine } from "./game-engine/index.js";
+import type { Language } from "./game-engine/types.js";
+import { MISSION_CONTENT } from "./mission/content.js";
 import { registerDashboardRoutes } from "./routes/dashboard.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerTwilioSmsRoutes } from "./routes/twilio-sms.js";
@@ -13,7 +15,7 @@ import { TwilioSessionRegistry } from "./twilio/session-registry.js";
 export interface TwilioSmsOptions extends TwilioSmsClientOptions {
   readonly engine: GameEngine;
   readonly publicBaseUrl: string;
-  readonly puzzleClue: string;
+  readonly puzzleClue: string | ((language: Language) => string);
 }
 
 export interface DashboardOptions {
@@ -70,8 +72,13 @@ export async function buildApp(options: BuildAppOptions = {}) {
   if (options.dashboard && options.dashboard.accessToken.trim().length < 32) {
     throw new Error("Dashboard access token must contain at least 32 characters.");
   }
-  if (options.sms && (!options.sms.puzzleClue.trim() || options.sms.puzzleClue.length > 1_600)) {
-    throw new Error("The configured SMS puzzle clue must contain 1 to 1600 characters.");
+  if (options.sms) {
+    const clues = typeof options.sms.puzzleClue === "string"
+      ? [options.sms.puzzleClue]
+      : [options.sms.puzzleClue("en"), options.sms.puzzleClue("fr")];
+    if (clues.some((clue) => !clue.trim() || clue.length > 1_600)) {
+      throw new Error("Each configured SMS puzzle clue must contain 1 to 1600 characters.");
+    }
   }
 
   const smsClient = options.sms ? new TwilioSmsClient(options.sms) : undefined;
@@ -105,11 +112,16 @@ export async function buildApp(options: BuildAppOptions = {}) {
     if (options.voice) {
       const originalVoice = options.voice;
       const originalPuzzleHandler = originalVoice.onPuzzleOneSolved;
+      const originalDtmfHandler = originalVoice.onDtmfInput;
       const originalConnected = originalVoice.onSessionConnected;
       const originalEnded = originalVoice.onSessionEnded;
 
       const voiceOptions: TwilioVoiceOptions = {
         ...originalVoice,
+        onDtmfInput: async (input) => {
+          await originalDtmfHandler?.(input);
+          input.sendText(MISSION_CONTENT[input.language].dtmfRetry, true);
+        },
         onSessionConnected: async (input) => {
           telemetry?.publish({ type: "voice_connected", sessionId: input.sessionId });
           await originalConnected?.(input);
@@ -133,7 +145,10 @@ export async function buildApp(options: BuildAppOptions = {}) {
           const startedAt = Date.now();
           telemetry?.publish({ type: "sms_outbound_started", sessionId: input.sessionId });
           try {
-            const sent = await smsClient.send({ to: binding.playerNumber, body: options.sms.puzzleClue });
+            const puzzleClue = typeof options.sms.puzzleClue === "string"
+              ? options.sms.puzzleClue
+              : options.sms.puzzleClue(input.language);
+            const sent = await smsClient.send({ to: binding.playerNumber, body: puzzleClue });
             telemetry?.publish({
               type: "sms_outbound_sent", sessionId: input.sessionId,
               details: { durationMs: Date.now() - startedAt, providerStatus: sent.status ?? "unknown" }
