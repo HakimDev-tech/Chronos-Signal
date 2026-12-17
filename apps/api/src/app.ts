@@ -34,8 +34,8 @@ export interface BuildAppOptions {
 function speechFallback(language: "en" | "fr", delivered: boolean): string {
   if (delivered) {
     return language === "fr"
-      ? "Je viens de t'envoyer le schéma électrique par SMS. Examine-le et dis-moi ce que tu en déduis."
-      : "I've just sent the electrical schematic by text. Examine it and tell me what you can infer.";
+      ? "Je viens de t'envoyer le schema electrique par SMS. Suis le bus principal et identifie le relais ouvert."
+      : "I've sent the power schematic by text. Follow the main bus and identify the open relay.";
   }
   return language === "fr"
     ? "Le schéma n'a pas pu être envoyé. La liaison SMS est instable ; nous devons continuer autrement."
@@ -119,7 +119,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
       const voiceOptions: TwilioVoiceOptions = {
         ...originalVoice,
         onDtmfInput: async (input) => {
-          await originalDtmfHandler?.(input);
+          try { await originalDtmfHandler?.(input); }
+          catch (error) { app.log.warn({ err: error }, "Custom DTMF callback failed"); }
           input.sendText(MISSION_CONTENT[input.language].dtmfRetry, true);
         },
         onSessionConnected: async (input) => {
