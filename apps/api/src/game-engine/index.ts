@@ -34,6 +34,7 @@ export interface GameEngineOptions {
   readonly now?: () => number;
   readonly createId?: () => string;
   readonly onEvent?: (event: GameEvent) => void;
+  readonly onEventError?: (error: unknown, event: GameEvent) => void;
 }
 
 const ACTIVE_STATES: readonly SessionStatus[] = ["puzzle_1", "puzzle_2", "puzzle_3"];
@@ -50,6 +51,7 @@ export class GameEngine {
   private readonly createId: () => string;
   private readonly rules: GameRules;
   private readonly onEvent?: (event: GameEvent) => void;
+  private readonly onEventError?: (error: unknown, event: GameEvent) => void;
 
   constructor(options: GameEngineOptions) {
     const { rules } = options;
@@ -66,13 +68,12 @@ export class GameEngine {
     this.now = options.now ?? Date.now;
     this.createId = options.createId ?? randomUUID;
     this.onEvent = options.onEvent;
+    this.onEventError = options.onEventError;
   }
 
   async createSession(): Promise<GameSessionSnapshot> {
     const id = this.createId();
-    if (this.sessions.has(id)) {
-      throw new Error("Session ID collision.");
-    }
+    if (this.sessions.has(id)) throw new Error("Session ID collision.");
 
     const session: MutableSession = {
       id,
@@ -95,7 +96,7 @@ export class GameEngine {
   }
 
   async selectLanguage(sessionId: string, language: Language): Promise<GameCommandResult> {
-    return this.execute(sessionId, (session) => {
+    return this.command(sessionId, (session) => {
       if (session.status !== "created") return this.reject(session, "invalid_state");
       session.language = language;
       session.status = "briefing";
@@ -106,7 +107,7 @@ export class GameEngine {
   }
 
   async startMission(sessionId: string): Promise<GameCommandResult> {
-    return this.execute(sessionId, (session) => {
+    return this.command(sessionId, (session) => {
       if (session.status !== "briefing") return this.reject(session, "invalid_state");
       const startedAt = this.now();
       session.status = "puzzle_1";
@@ -119,15 +120,11 @@ export class GameEngine {
   }
 
   async submitDtmf(sessionId: string, key: string): Promise<GameCommandResult> {
-    return this.execute(sessionId, (session) => {
+    return this.command(sessionId, (session) => {
       if (session.status !== "puzzle_1") return this.rejectForState(session);
       if (!isDtmfCharacter(key)) return this.reject(session, "invalid_input");
 
-      session.airlockInput = nextDtmfProgress(
-        session.airlockInput,
-        key,
-        this.rules.airlockSequence
-      );
+      session.airlockInput = nextDtmfProgress(session.airlockInput, key, this.rules.airlockSequence);
       this.record(session, "dtmf_received", { key });
 
       if (session.airlockInput === this.rules.airlockSequence) {
@@ -140,7 +137,7 @@ export class GameEngine {
   }
 
   async submitSms(sessionId: string, body: string): Promise<GameCommandResult> {
-    return this.execute(sessionId, (session) => {
+    return this.command(sessionId, (session) => {
       if (session.status !== "puzzle_2") return this.rejectForState(session);
       if (typeof body !== "string" || !body.trim() || body.length > 1_000) {
         return this.reject(session, "invalid_input");
@@ -159,7 +156,7 @@ export class GameEngine {
   }
 
   async submitNavigation(sessionId: string, decision: string): Promise<GameCommandResult> {
-    return this.execute(sessionId, (session) => {
+    return this.command(sessionId, (session) => {
       if (session.status !== "puzzle_3") return this.rejectForState(session);
       if (typeof decision !== "string" || !decision.trim() || decision.length > 120) {
         return this.reject(session, "invalid_input");
@@ -180,7 +177,7 @@ export class GameEngine {
   }
 
   async disconnect(sessionId: string): Promise<GameCommandResult> {
-    return this.execute(sessionId, (session) => {
+    return this.command(sessionId, (session) => {
       if (isTerminal(session.status)) return this.reject(session, "already_terminal");
       if (session.status === "created" || session.status === "briefing") {
         session.status = "closed";
@@ -194,7 +191,7 @@ export class GameEngine {
   }
 
   async closeSession(sessionId: string): Promise<GameCommandResult> {
-    return this.execute(sessionId, (session) => {
+    return this.command(sessionId, (session) => {
       if (session.status === "closed") return this.reject(session, "already_terminal");
       if (!isTerminal(session.status)) this.lose(session, "abandoned");
       session.status = "closed";
@@ -205,7 +202,7 @@ export class GameEngine {
   }
 
   async getSession(sessionId: string): Promise<GameSessionSnapshot | null> {
-    return this.execute(sessionId, (session) => this.snapshot(session), null);
+    return this.read(sessionId, (session) => this.snapshot(session));
   }
 
   async listSessions(): Promise<readonly GameSessionSnapshot[]> {
@@ -217,32 +214,44 @@ export class GameEngine {
   dispose(): void {
     for (const session of this.sessions.values()) this.clearDeadline(session);
     this.sessions.clear();
-    this.queues.clear();
   }
 
-  private async execute<T>(
+  private async command(
     sessionId: string,
-    operation: (session: MutableSession) => T,
-    missing: T | null = null
-  ): Promise<T | GameCommandResult | null> {
+    operation: (session: MutableSession) => GameCommandResult
+  ): Promise<GameCommandResult> {
     const session = this.sessions.get(sessionId);
-    if (!session) {
-      if (missing !== null) return missing;
-      return { accepted: false, reason: "session_not_found", session: null };
-    }
+    if (!session) return { accepted: false, reason: "session_not_found", session: null };
+    return this.enqueue(session, () => {
+      this.expireIfDue(session);
+      return operation(session);
+    });
+  }
 
-    const previous = this.queues.get(sessionId) ?? Promise.resolve();
+  private async read<T>(
+    sessionId: string,
+    operation: (session: MutableSession) => T
+  ): Promise<T | null> {
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
+    return this.enqueue(session, () => {
+      this.expireIfDue(session);
+      return operation(session);
+    });
+  }
+
+  private async enqueue<T>(session: MutableSession, operation: () => T): Promise<T> {
+    const previous = this.queues.get(session.id) ?? Promise.resolve();
     let release!: () => void;
     const current = new Promise<void>((resolve) => { release = resolve; });
-    this.queues.set(sessionId, current);
+    this.queues.set(session.id, current);
     await previous;
 
     try {
-      this.expireIfDue(session);
-      return operation(session);
+      return operation();
     } finally {
       release();
-      if (this.queues.get(sessionId) === current) this.queues.delete(sessionId);
+      if (this.queues.get(session.id) === current) this.queues.delete(session.id);
     }
   }
 
@@ -261,12 +270,9 @@ export class GameEngine {
     const generation = ++session.timerGeneration;
     const delay = Math.max(0, (session.deadlineAt ?? this.now()) - this.now());
     session.timer = setTimeout(() => {
-      void this.execute(session.id, (current) => {
-        if (current.timerGeneration !== generation) return this.snapshot(current);
-        this.expireIfDue(current);
-        return this.snapshot(current);
+      void this.enqueue(session, () => {
+        if (session.timerGeneration === generation) this.expireIfDue(session);
       });
-      session.timer?.unref?.();
     }, delay);
     session.timer.unref?.();
   }
@@ -310,7 +316,11 @@ export class GameEngine {
       data: Object.freeze({ ...data })
     });
     session.events.push(event);
-    this.onEvent?.(event);
+    try {
+      this.onEvent?.(event);
+    } catch (error) {
+      this.onEventError?.(error, event);
+    }
   }
 
   private snapshot(session: MutableSession): GameSessionSnapshot {
@@ -331,7 +341,7 @@ export class GameEngine {
         powerCoreSolved: session.powerCoreSolved,
         navigationSolved: session.navigationSolved
       }),
-      events: Object.freeze(session.events.map((event) => event))
+      events: Object.freeze([...session.events])
     });
   }
 }
