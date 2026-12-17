@@ -90,8 +90,35 @@ describe("Twilio inbound SMS webhook", () => {
       payload: new URLSearchParams(form).toString()
     });
     expect(duplicate.statusCode).toBe(200);
-    expect(duplicate.body).not.toContain("POWER RESTORED");
+    expect(duplicate.body).toContain("POWER RESTORED &amp; NAV CHART");
     expect((await engine.getSession(sessionId))?.events.length).toBe(eventCount);
+  });
+
+  it("coalesces concurrent provider retries and replays the same SMS reply", async () => {
+    const { app, engine, sessionId } = await createPuzzleTwo(({ accepted }) =>
+      accepted ? "POWER RESTORED" : "Try again"
+    );
+    const url = BASE_URL + "/twilio/sms/inbound";
+    const form = {
+      MessageSid: "SM" + "f".repeat(32),
+      From: CALLER,
+      To: TWILIO_NUMBER,
+      Body: "NOVA-7"
+    };
+    const request = () => app.inject({
+      method: "POST", url: "/twilio/sms/inbound",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": signature(url, form)
+      },
+      payload: new URLSearchParams(form).toString()
+    });
+    const [first, second] = await Promise.all([request(), request()]);
+    expect(first.statusCode).toBe(200);
+    expect(second.statusCode).toBe(200);
+    expect(first.body).toContain("POWER RESTORED");
+    expect(second.body).toContain("POWER RESTORED");
+    expect((await engine.getSession(sessionId))?.events.filter(event => event.type === "sms_received")).toHaveLength(1);
   });
 
   it("does not apply an SMS from an uncorrelated phone number", async () => {
