@@ -66,14 +66,15 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
 
   app.get("/twilio/voice/stream", { websocket: true }, (socket, request) => {
     const signature = request.headers["x-twilio-signature"];
-    const valid = validateTwilioSignature(options.authToken, typeof signature === "string" ? signature : undefined, publicRequestUrl(baseUrl, request.url));
+    const websocketRequestUrl = new URL(request.url, options.websocketUrl).toString();
+    const valid = validateTwilioSignature(options.authToken, typeof signature === "string" ? signature : undefined, websocketRequestUrl);
     if (!valid) { socket.close(1008, "Invalid Twilio signature"); return; }
 
     let active: ActiveRelay | undefined;
     let initialized = false;
 
     const sendText = (token: string, last = true): void => {
-      if (!token.trim() || socket.readyState !== socket.OPEN) return;
+      if (!token.trim() || socket.readyState !== 1) return;
       const message: RelayTextMessage = { type: "text", token, last, interruptible: true, preemptible: true };
       socket.send(JSON.stringify(message));
     };
@@ -123,7 +124,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
         }
       })().catch((error: unknown) => {
         app.log.error({ err: error }, "ConversationRelay message processing failed");
-        if (socket.readyState === socket.OPEN) socket.close(1011, "Internal server error");
+        if (socket.readyState === 1) socket.close(1011, "Internal server error");
       });
     });
   });
