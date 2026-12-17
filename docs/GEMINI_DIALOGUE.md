@@ -4,7 +4,7 @@
 
 The Gemini adapter generates Elias's spoken dialogue for Twilio ConversationRelay. It does not import Twilio SDK types and has no direct Game Engine mutation API. The model receives the current session status, remaining mission time, localized objective, a curated set of mission facts, and one non-answer hint. It never receives accepted puzzle answers or secret rule values. The briefing prompt and puzzle context are selected from the bilingual mission content module.
 
-The model is intentionally configured without tools or function declarations. Player keypad input, SMS answers, and spoken navigation decisions are routed directly through deterministic backend handlers. In the navigation phase, the final transcript is submitted verbatim to the Game Engine for exact answer validation; only the returned terminal snapshot can authorize victory dialogue. The model cannot advance puzzles, alter the deadline, or declare outcomes.
+The model is intentionally configured without tools or function declarations. Player keypad input, SMS answers, and spoken navigation decisions are routed directly through deterministic backend handlers. In the navigation phase, the final transcript is submitted to the Game Engine, which normalizes case, whitespace, and boundary punctuation before deterministic answer validation; only the returned terminal snapshot can authorize victory dialogue. The model cannot advance puzzles, alter the deadline, or declare outcomes.
 
 ## Provider and model
 
@@ -51,6 +51,16 @@ const dialogueHandlers = createGeminiVoiceHandlers({ engine, dialogue });
 
 const app = await buildApp({
   dashboard: { engine, accessToken: environment.DASHBOARD_ACCESS_TOKEN!, telemetry },
+  sms: {
+    engine,
+    accountSid: environment.TWILIO_ACCOUNT_SID!,
+    authToken: environment.TWILIO_AUTH_TOKEN!,
+    publicBaseUrl: environment.TWILIO_PUBLIC_BASE_URL!,
+    ...(environment.TWILIO_FROM_NUMBER
+      ? { fromNumber: environment.TWILIO_FROM_NUMBER }
+      : { messagingServiceSid: environment.TWILIO_MESSAGING_SERVICE_SID! }),
+    puzzleClue: (language) => MISSION_CONTENT[language].smsClue
+  },
   voice: {
     engine,
     authToken: environment.TWILIO_AUTH_TOKEN,
