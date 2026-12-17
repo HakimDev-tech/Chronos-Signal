@@ -54,6 +54,7 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
     dtmfRetry: "That sequence did not match the panel. Check the four labels and try again.",
     timeoutMessage: "The reserve has run out. I have lost life support. Mission failed.",
     disconnectedMessage: "The ground connection is gone. I cannot complete the rescue without your guidance.",
+    smsLinkFailureMessage: "I cannot match your number to this mission. The communications channel has failed. I have to abort the rescue.",
     commonFacts: [
       "The station is Chronos-7 in low Earth orbit.",
       "Elias Voss is the station flight engineer; the caller is the ground operator and cannot directly operate station controls.",
@@ -112,6 +113,7 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
     dtmfRetry: "Cette sequence ne correspond pas au clavier. Verifie les quatre libelles et recommence.",
     timeoutMessage: "La reserve est epuisee. J'ai perdu le systeme de survie. Mission echouee.",
     disconnectedMessage: "La liaison avec le sol est coupee. Je ne peux pas terminer le sauvetage sans tes indications.",
+    smsLinkFailureMessage: "Je ne peux pas associer ton numero a cette mission. Le canal de communication est en panne. Je dois interrompre le sauvetage.",
     commonFacts: [
       "La station Chronos-7 est en orbite basse terrestre.",
       "Elias Voss est l'ingenieur de vol ; l'appelant est l'operateur au sol et ne peut pas manipuler directement les commandes de la station.",
