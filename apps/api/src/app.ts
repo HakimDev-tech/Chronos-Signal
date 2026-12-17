@@ -67,61 +67,62 @@ export async function buildApp(options: BuildAppOptions = {}) {
   )) {
     throw new Error("Twilio Voice and SMS must use the same Auth Token and public HTTPS origin.");
   }
+  if (options.dashboard && options.dashboard.accessToken.trim().length < 32) {
+    throw new Error("Dashboard access token must contain at least 32 characters.");
+  }
+  if (options.sms && (!options.sms.puzzleClue.trim() || options.sms.puzzleClue.length > 1_600)) {
+    throw new Error("The configured SMS puzzle clue must contain 1 to 1600 characters.");
+  }
 
+  const smsClient = options.sms ? new TwilioSmsClient(options.sms) : undefined;
   const registry = new TwilioSessionRegistry();
   if (options.voice || options.sms) registerTwilioFormParser(app);
 
   const telemetry = options.dashboard?.telemetry ??
     (options.dashboard ? new DashboardTelemetryHub(options.dashboard.engine) : undefined);
   const ownsTelemetry = Boolean(options.dashboard && !options.dashboard.telemetry);
+  if (ownsTelemetry && telemetry) app.addHook("onClose", async () => telemetry.close());
 
-  if (options.dashboard && telemetry) {
-    await registerDashboardRoutes(app, {
-      engine: options.dashboard.engine,
-      accessToken: options.dashboard.accessToken,
-      telemetry
-    });
-    if (ownsTelemetry) {
-      app.addHook("onClose", async () => telemetry.close());
+  try {
+    if (options.dashboard && telemetry) {
+      await registerDashboardRoutes(app, {
+        engine: options.dashboard.engine,
+        accessToken: options.dashboard.accessToken,
+        telemetry
+      });
     }
-  }
 
-  let smsClient: TwilioSmsClient | undefined;
-  if (options.sms) {
-    if (!options.sms.puzzleClue.trim() || options.sms.puzzleClue.length > 1_600) {
-      throw new Error("The configured SMS puzzle clue must contain 1 to 1600 characters.");
+    if (options.sms) {
+      await registerTwilioSmsRoutes(app, {
+        engine: options.sms.engine,
+        registry,
+        authToken: options.sms.authToken,
+        publicBaseUrl: options.sms.publicBaseUrl,
+        onTelemetry: telemetry?.publish.bind(telemetry)
+      });
     }
-    smsClient = new TwilioSmsClient(options.sms);
-    await registerTwilioSmsRoutes(app, {
-      engine: options.sms.engine,
-      registry,
-      authToken: options.sms.authToken,
-      publicBaseUrl: options.sms.publicBaseUrl,
-      onTelemetry: telemetry?.publish.bind(telemetry)
-    });
-  }
 
-  if (options.voice) {
-    const originalVoice = options.voice;
-    const originalPuzzleHandler = originalVoice.onPuzzleOneSolved;
-    const originalConnected = originalVoice.onSessionConnected;
-    const originalEnded = originalVoice.onSessionEnded;
+    if (options.voice) {
+      const originalVoice = options.voice;
+      const originalPuzzleHandler = originalVoice.onPuzzleOneSolved;
+      const originalConnected = originalVoice.onSessionConnected;
+      const originalEnded = originalVoice.onSessionEnded;
 
-    const voiceOptions: TwilioVoiceOptions = {
-      ...originalVoice,
-      onSessionConnected: async (input) => {
-        telemetry?.publish({ type: "voice_connected", sessionId: input.sessionId });
-        await originalConnected?.(input);
-      },
-      onSessionEnded: async (input) => {
-        telemetry?.publish({ type: "voice_disconnected", sessionId: input.sessionId });
-        await originalEnded?.(input);
-      },
-      ...(options.sms ? {
+      const voiceOptions: TwilioVoiceOptions = {
+        ...originalVoice,
+        onSessionConnected: async (input) => {
+          telemetry?.publish({ type: "voice_connected", sessionId: input.sessionId });
+          await originalConnected?.(input);
+        },
+        onSessionEnded: async (input) => {
+          telemetry?.publish({ type: "voice_disconnected", sessionId: input.sessionId });
+          await originalEnded?.(input);
+        },
         onPuzzleOneSolved: async (input) => {
           try { await originalPuzzleHandler?.(input); }
           catch (error) { app.log.warn({ err: error }, "Custom puzzle-one callback failed"); }
 
+          if (!options.sms || !smsClient) return;
           const binding = registry.getBySessionId(input.sessionId);
           if (!binding) {
             input.sendText(speechFallback(input.language, false), true);
@@ -132,7 +133,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
           const startedAt = Date.now();
           telemetry?.publish({ type: "sms_outbound_started", sessionId: input.sessionId });
           try {
-            const sent = await smsClient!.send({ to: binding.playerNumber, body: options.sms!.puzzleClue });
+            const sent = await smsClient.send({ to: binding.playerNumber, body: options.sms.puzzleClue });
             telemetry?.publish({
               type: "sms_outbound_sent", sessionId: input.sessionId,
               details: { durationMs: Date.now() - startedAt, providerStatus: sent.status ?? "unknown" }
@@ -147,11 +148,13 @@ export async function buildApp(options: BuildAppOptions = {}) {
             input.sendText(speechFallback(input.language, false), true);
           }
         }
-      } : {
-        onPuzzleOneSolved: async (input) => { await originalPuzzleHandler?.(input); }
-      })
-    };
-    await registerTwilioVoiceRoutes(app, voiceOptions, registry);
+      };
+      await registerTwilioVoiceRoutes(app, voiceOptions, registry);
+    }
+  } catch (error) {
+    if (ownsTelemetry) telemetry?.close();
+    await app.close().catch(() => undefined);
+    throw error;
   }
 
   return app;
