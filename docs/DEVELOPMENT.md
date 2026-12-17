@@ -12,9 +12,11 @@ The CI workflow validates both Node.js 22 and 24.
 From the repository root:
 
 ~~~bash
-npm install
+npm ci
 cp .env.example .env
 ~~~
+
+`npm ci` installs the exact dependency graph recorded in the root `package-lock.json`. It fails if the lockfile and workspace manifests are out of sync; update dependencies intentionally with `npm install` and commit the resulting lockfile.
 
 The API loads the root `.env` file through dotenv when started from the repository root.
 
@@ -74,4 +76,4 @@ Invalid values fail API startup with a configuration error. Do not commit real c
 
 ## Dependency reproducibility
 
-The repository does not yet contain a committed `package-lock.json`. Until one is committed, use `npm install`; `npm ci` is intentionally not documented as a supported install command.
+The root `package-lock.json` covers all npm workspaces. Use `npm ci` for clean, deterministic installs in development and CI. Do not hand-edit the lockfile; regenerate it with npm when package manifests change.
