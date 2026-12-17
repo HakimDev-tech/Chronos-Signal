@@ -72,6 +72,7 @@ export class GeminiDialogue {
   private readonly timeoutMs: number;
   private readonly maxHistoryTurns: number;
   private readonly fetcher: typeof fetch;
+  private readonly onTelemetry: GeminiDialogueOptions["onTelemetry"];
   private readonly sessions = new Map<string, SessionConversation>();
 
   constructor(options: GeminiDialogueOptions) {
@@ -81,6 +82,7 @@ export class GeminiDialogue {
     this.timeoutMs = options.timeoutMs ?? 7_000;
     this.maxHistoryTurns = options.maxHistoryTurns ?? 6;
     this.fetcher = options.fetcher ?? fetch;
+    this.onTelemetry = options.onTelemetry;
     if (!Number.isInteger(this.timeoutMs) || this.timeoutMs < 500 || this.timeoutMs > 30_000) {
       throw new Error("Gemini timeout must be between 500 and 30000 milliseconds.");
     }
