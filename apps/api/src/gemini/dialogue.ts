@@ -188,8 +188,8 @@ export class GeminiDialogue {
         pending += delta;
         const sentence = pending.match(/^(.{1,100}?[.!?…]\s+)(.+)$/s);
         if (sentence) {
-          sendText(sentence[1], false);
-          pending = sentence[2];
+          sendText(sentence[1]!, false);
+          pending = sentence[2]!;
         } else if (pending.length >= 120) {
           const boundary = pending.lastIndexOf(" ", 90);
           const cut = Math.min(boundary >= 45 ? boundary + 1 : 90, pending.length - 1);
