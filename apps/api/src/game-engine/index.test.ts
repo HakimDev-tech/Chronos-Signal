@@ -297,6 +297,68 @@ describe("GameEngine", () => {
     })).toThrow("Game rules must define a valid DTMF sequence");
   });
 
+  it("bounds per-session event history without resetting event sequence numbers", async () => {
+    const bounded = new GameEngine({ rules, maxEventsPerSession: 2, createId: () => "bounded-events" });
+    try {
+      const session = await bounded.createSession();
+      await bounded.selectLanguage(session.id, "en");
+      const snapshot = await bounded.getSession(session.id);
+      expect(snapshot?.events.map((event) => event.sequence)).toEqual([2, 3]);
+      expect(snapshot?.events).toHaveLength(2);
+    } finally {
+      bounded.dispose();
+    }
+  });
+
+  it("evicts terminal sessions after the configured retention period", async () => {
+    const retained = new GameEngine({
+      rules, terminalSessionTtlMs: 60_000, createId: (() => { let id = 0; return () => "retained-" + ++id; })()
+    });
+    try {
+      const session = await retained.createSession();
+      await retained.selectLanguage(session.id, "en");
+      await retained.startMission(session.id);
+      for (const digit of rules.airlockSequence) await retained.submitDtmf(session.id, digit);
+      await retained.submitSms(session.id, rules.powerCoreAnswer);
+      await retained.submitNavigation(session.id, rules.navigationAnswer);
+      expect((await retained.getSession(session.id))?.status).toBe("won");
+      vi.advanceTimersByTime(60_000);
+      await retained.createSession();
+      expect(await retained.getSession(session.id)).toBeNull();
+    } finally {
+      retained.dispose();
+    }
+  });
+
+  it("expires abandoned pre-mission sessions after the idle retention period", async () => {
+    const idle = new GameEngine({
+      rules, idleSessionTtlMs: 60_000, createId: () => "idle-session"
+    });
+    try {
+      const session = await idle.createSession();
+      vi.advanceTimersByTime(60_000);
+      expect(await idle.getSession(session.id)).toBeNull();
+    } finally {
+      idle.dispose();
+    }
+  });
+
+  it("rejects new sessions at capacity unless a terminal session can be evicted", async () => {
+    const limited = new GameEngine({
+      rules, maxSessions: 1, createId: (() => { let id = 0; return () => "limited-" + ++id; })()
+    });
+    try {
+      const first = await limited.createSession();
+      await expect(limited.createSession()).rejects.toThrow("Maximum in-memory game session capacity reached");
+      await limited.closeSession(first.id);
+      const second = await limited.createSession();
+      expect(await limited.getSession(first.id)).toBeNull();
+      expect((await limited.getSession(second.id))?.status).toBe("created");
+    } finally {
+      limited.dispose();
+    }
+  });
+
   it("supports independent event subscriptions and unsubscribe", async () => {
     const id = await activeSession();
     const received: GameEvent[] = [];
