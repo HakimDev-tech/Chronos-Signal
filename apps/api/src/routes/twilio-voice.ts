@@ -78,7 +78,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
   });
 
   app.post("/twilio/voice/complete", async (request, reply) => {
-    const form = asForm(request.body);
+    const form = asTwilioForm(request.body);
     if (!verify(request, form)) return reply.code(403).send({ error: { code: "INVALID_TWILIO_SIGNATURE", message: "Forbidden" } });
     const callSid = form.CallSid;
     if (callSid) {
