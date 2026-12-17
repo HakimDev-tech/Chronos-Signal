@@ -68,6 +68,9 @@ export interface DashboardRoutesOptions {
 }
 
 export async function registerDashboardRoutes(app: FastifyInstance, options: DashboardRoutesOptions): Promise<void> {
+  if (!options.telemetry.isFor(options.engine)) {
+    throw new Error("Dashboard telemetry hub must use the configured GameEngine instance.");
+  }
   if (options.accessToken.trim().length < 32) {
     throw new Error("Dashboard access token must contain at least 32 characters.");
   }
