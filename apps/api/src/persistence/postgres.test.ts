@@ -1,0 +1,85 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { PostgresGameStore } from "./postgres.js";
+import { GameEngine } from "../game-engine/index.js";
+import { PostgresTwilioSessionRegistry } from "../twilio/session-registry.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+
+describe.skipIf(!databaseUrl)("PostgresGameStore integration", () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 5 });
+  const store = new PostgresGameStore(pool);
+  beforeAll(async () => { await store.initialize(); });
+  afterAll(async () => { await pool.end(); });
+
+  it("persists session state across store instances and serializes concurrent mutations", async () => {
+    const id = randomUUID();
+    await store.create({
+      id, status: "created", language: null, createdAt: Date.now(), missionStartedAt: null,
+      deadlineAt: null, terminalReason: null, airlockInput: "", powerCoreSolved: false,
+      navigationSolved: false, events: [], timer: null, timerGeneration: 0
+    });
+    const secondInstance = new PostgresGameStore(pool);
+    const mutate = () => secondInstance.withSession(id, (session) => {
+      const current = Number(session.airlockInput || "0");
+      session.airlockInput = String(current + 1);
+      return session.airlockInput;
+    });
+    await Promise.all(Array.from({ length: 12 }, mutate));
+    const persisted = await secondInstance.get(id);
+    expect(persisted?.airlockInput).toBe("12");
+    await pool.query("DELETE FROM game_sessions WHERE id=$1", [id]);
+  });
+
+  it("restores engine state and relays committed events between instances", async () => {
+    const rules = { airlockSequence: "12", powerCoreAnswer: "NOVA", navigationAnswer: "VECTOR" } as const;
+    const first = new GameEngine({ rules, store });
+    const session = await first.createSession();
+    await first.selectLanguage(session.id, "en");
+    const second = new GameEngine({ rules, store });
+    await second.initializeEventCursor();
+    const received: string[] = [];
+    second.subscribe((event) => received.push(event.type));
+    await first.startMission(session.id);
+    await second.pollPersistedEvents();
+    const restored = await second.getSession(session.id);
+    expect(restored?.status).toBe("puzzle_1");
+    expect(received).toContain("mission_started");
+    first.dispose();
+    second.dispose();
+    await pool.query("DELETE FROM game_sessions WHERE id=$1", [session.id]);
+  });
+
+  it("shares Twilio call and phone-pair correlation across registry instances", async () => {
+    const first = new PostgresTwilioSessionRegistry(store);
+    const second = new PostgresTwilioSessionRegistry(store);
+    const callSid = `CA${randomUUID().replaceAll("-", "").slice(0, 32)}`;
+    const sessionId = randomUUID();
+    const input = { callSid, sessionId, playerNumber: "+15550001111", twilioNumber: "+15550002222" };
+    expect(await first.register(input)).toBe(true);
+    expect(await second.getByCallSid(callSid)).toMatchObject({ sessionId });
+    expect(await second.getByPhonePair(input.playerNumber, input.twilioNumber)).toMatchObject({ callSid });
+    expect(await second.register({ ...input, callSid: `${callSid}X`, sessionId: randomUUID() })).toBe(false);
+    await first.unregister(callSid);
+  });
+
+  it("reserves a Twilio MessageSid atomically with the session mutation", async () => {
+    const id = randomUUID();
+    await store.create({
+      id, status: "puzzle_2", language: "en", createdAt: Date.now(), missionStartedAt: Date.now(),
+      deadlineAt: Date.now() + 165_000, terminalReason: null, airlockInput: "", powerCoreSolved: false,
+      navigationSolved: false, events: [], timer: null, timerGeneration: 0
+    });
+    const sid = `SM${randomUUID().replaceAll("-", "").slice(0, 32)}`;
+    const mutate = () => store.withSession(id, (session) => {
+      session.airlockInput += "x";
+      return true;
+    }, sid);
+    const results = await Promise.all([mutate(), mutate()]);
+    expect(results.filter((result) => result.duplicate)).toHaveLength(1);
+    expect((await store.get(id))?.airlockInput).toBe("x");
+    await pool.query("DELETE FROM processed_sms WHERE message_sid=$1", [sid]);
+    await pool.query("DELETE FROM game_sessions WHERE id=$1", [id]);
+  });
+});

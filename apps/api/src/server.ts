@@ -1,4 +1,6 @@
 import type { FastifyInstance } from "fastify";
+import { Pool } from "pg";
+import { PostgresGameStore } from "./persistence/postgres.js";
 import { buildApp } from "./app.js";
 import { resolveMissionIntegrationConfig } from "./config/integrations.js";
 import { loadEnvironment } from "./config/env.js";
@@ -33,7 +35,25 @@ async function startServer(): Promise<void> {
   if (!integration) {
     app = await buildApp({ logger });
   } else {
-    const engine = new GameEngine({ rules: PRODUCTION_GAME_RULES });
+    if (!environment.DATABASE_URL) {
+      throw new Error("DATABASE_URL is required when Twilio mission integrations are enabled; in-memory state is not safe for production.");
+    }
+    const database = new Pool({ connectionString: environment.DATABASE_URL, max: 10, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
+    const persistence = new PostgresGameStore(database);
+    try { await persistence.initialize(); }
+    catch (error) { await database.end(); throw error; }
+    const engine = new GameEngine({ rules: PRODUCTION_GAME_RULES, store: persistence });
+    await engine.initializeEventCursor();
+    const eventPoller = setInterval(() => {
+      void engine.pollPersistedEvents().catch((error: unknown) => console.error("Persistent event polling failed", error));
+    }, 500);
+    eventPoller.unref();
+    const deadlineReconciler = setInterval(() => {
+      void engine.reconcileDeadlines().catch((error: unknown) => {
+        console.error("Persistent mission deadline reconciliation failed", error);
+      });
+    }, 1_000);
+    deadlineReconciler.unref();
     const telemetry = new DashboardTelemetryHub(engine);
     const dialogue = new GeminiDialogue({
       apiKey: integration.geminiApiKey,
@@ -66,15 +86,22 @@ async function startServer(): Promise<void> {
           engine,
           accessToken: integration.dashboardAccessToken,
           telemetry
-        }
+        },
+        database
       });
       app.addHook("onClose", async () => {
+        clearInterval(deadlineReconciler);
+        clearInterval(eventPoller);
         telemetry.close();
         engine.dispose();
+        await database.end();
       });
     } catch (error) {
+      clearInterval(deadlineReconciler);
+      clearInterval(eventPoller);
       telemetry.close();
       engine.dispose();
+      await database.end();
       throw error;
     }
   }

@@ -1,0 +1,17 @@
+# Durable runtime state
+
+The production Twilio runtime requires a shared PostgreSQL database. Set `DATABASE_URL` to a PostgreSQL connection string in every API replica. The API initializes the schema on startup; the schema contains:
+
+- `game_sessions`: authoritative mission state and absolute mission deadline.
+- `game_events`: append-only, ordered mission events used by telemetry consumers across replicas.
+- `twilio_session_bindings`: CallSid/session/phone-pair correlation with a bounded TTL and unique constraints.
+- `processed_sms`: atomic MessageSid reservations made in the same transaction as the corresponding game-state mutation.
+- `twilio_sms_responses`: cached TwiML responses for provider retries.
+
+Each state-changing engine command acquires a PostgreSQL row lock (`SELECT ... FOR UPDATE`), applies domain rules, persists the new snapshot and event rows, and commits as one transaction. The 165-second deadline is stored as an absolute timestamp; API replicas reconcile overdue sessions from PostgreSQL and every command/read also checks the deadline under the row lock. No local timer is authoritative in database mode.
+
+The dashboard telemetry hub receives committed events through a short database polling loop, so a call handled by one replica remains observable from another. Keep `DATABASE_URL` private and use a managed PostgreSQL service with TLS, backups, connection limits, and a pooled endpoint for serverless deployments.
+
+CI starts an isolated PostgreSQL 16 service and runs the persistence integration tests, including concurrent mutation, MessageSid idempotency, restart/state restoration, cross-instance event delivery, and Twilio call correlation.
+
+The in-memory engine and registry remain available only for isolated unit tests and local adapter tests. Do not enable live Twilio mission integrations without `DATABASE_URL`.

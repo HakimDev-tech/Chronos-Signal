@@ -3,7 +3,7 @@ import type { GameEngine } from "../game-engine/index.js";
 import { createConversationRelayTwiML, languageCode, languageFromSelectionDigit, parseRelayMessage, type RelayTextMessage } from "../twilio/conversation-relay.js";
 import { validateTwilioSignature } from "../twilio/signature.js";
 import { asTwilioForm } from "../twilio/form.js";
-import type { TwilioSessionRegistry } from "../twilio/session-registry.js";
+import type { TwilioSessionRegistryLike } from "../twilio/session-registry.js";
 
 export interface TwilioVoiceOptions {
   readonly engine: GameEngine;
@@ -33,7 +33,7 @@ function publicRequestUrl(base: string, requestUrl: string): string {
   return new URL(requestUrl, base).toString();
 }
 
-export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: TwilioVoiceOptions, registry: TwilioSessionRegistry): Promise<void> {
+export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: TwilioVoiceOptions, registry: TwilioSessionRegistryLike): Promise<void> {
   const publicUrl = new URL(options.publicBaseUrl);
   const websocketUrl = new URL(options.websocketUrl);
   if (publicUrl.protocol !== "https:" || publicUrl.pathname !== "/" || publicUrl.search || publicUrl.hash || publicUrl.username || publicUrl.password) {
@@ -62,20 +62,20 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       return reply.code(400).send({ error: { code: "INVALID_TWILIO_CALL", message: "Missing call correlation fields" } });
     }
 
-    let binding = registry.getByCallSid(callSid);
+    let binding = await registry.getByCallSid(callSid);
     if (binding && (binding.playerNumber !== playerNumber || binding.twilioNumber !== twilioNumber)) {
       return reply.code(409).send({ error: { code: "CALL_CORRELATION_CONFLICT", message: "Call already registered" } });
     }
     if (!binding) {
       const session = await options.engine.createSession();
-      const registered = registry.register({
+      const registered = await registry.register({
         callSid, sessionId: session.id, playerNumber, twilioNumber
       });
       if (!registered) {
         await options.engine.closeSession(session.id);
         return reply.code(409).send({ error: { code: "ACTIVE_CALL_EXISTS", message: "An active mission already exists for this phone pair" } });
       }
-      binding = registry.getByCallSid(callSid);
+      binding = await registry.getByCallSid(callSid);
     }
     if (!binding) return reply.code(500).send({ error: { code: "SESSION_REGISTRATION_FAILED", message: "Unable to register call" } });
 
@@ -92,11 +92,11 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
     if (!verify(request, form)) return reply.code(403).send({ error: { code: "INVALID_TWILIO_SIGNATURE", message: "Forbidden" } });
     const callSid = form.CallSid;
     if (callSid) {
-      const active = activeCalls.get(callSid) ?? registry.getByCallSid(callSid);
+      const active = activeCalls.get(callSid) ?? await registry.getByCallSid(callSid);
       if (active) {
         await options.engine.disconnect(active.sessionId);
         activeCalls.delete(callSid);
-        registry.unregister(callSid);
+        await registry.unregister(callSid);
         await options.onSessionEnded?.({ sessionId: active.sessionId, callSid: active.callSid });
       }
     }
@@ -153,7 +153,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       messageChain = messageChain.then(async () => {
         if (message.type === "setup") {
           const snapshot = await options.engine.getSession(message.sessionId);
-          const binding = registry.getByCallSid(message.callSid);
+          const binding = await registry.getByCallSid(message.callSid);
           if (!snapshot || !binding || binding.sessionId !== message.sessionId || (initialized && active?.sessionId !== message.sessionId) || (active && active.callSid !== message.callSid)) {
             socket.close(1008, "Unknown or mismatched game session");
             return;

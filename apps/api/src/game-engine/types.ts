@@ -67,6 +67,7 @@ export interface GameSessionSnapshot {
 
 export type RejectionReason =
   | "session_not_found"
+  | "duplicate_message"
   | "invalid_state"
   | "invalid_input"
   | "incorrect_answer"
