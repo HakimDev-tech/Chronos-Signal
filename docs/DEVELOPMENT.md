@@ -83,7 +83,7 @@ npm run build
 | TWILIO_SMS_PUZZLE_CLUE | — | Injected outbound schematic/clue text, up to 1600 characters |
 | DASHBOARD_ACCESS_TOKEN | — | Shared dashboard access token, minimum 32 characters |
 
-Invalid values fail API startup with a configuration error. Twilio and Gemini integrations are composed explicitly through buildApp after production game rules and narrative content are loaded; setting credentials alone does not enable provider routes. Do not commit real credentials or local environment files.
+Invalid values fail API startup with a configuration error. When no provider credentials are present, the API starts with health routes only. If any mission integration credential is present, the server requires the complete Gemini, Twilio Voice, Twilio SMS sender, public HTTPS/WSS origin, and dashboard configuration; partial configuration fails fast. Exactly one SMS sender must be configured: a phone number or a Messaging Service SID. If `TWILIO_SMS_PUZZLE_CLUE` is unset, the bilingual clue from `apps/api/src/mission/content.ts` is used. Do not commit real credentials or local environment files.
 
 ## Dependency reproducibility
 
