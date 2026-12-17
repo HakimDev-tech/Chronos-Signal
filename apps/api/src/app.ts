@@ -1,9 +1,11 @@
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import type { GameEngine } from "./game-engine/index.js";
+import { registerDashboardRoutes } from "./routes/dashboard.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerTwilioSmsRoutes } from "./routes/twilio-sms.js";
 import { registerTwilioVoiceRoutes, type TwilioVoiceOptions } from "./routes/twilio-voice.js";
+import { DashboardTelemetryHub } from "./telemetry/hub.js";
 import { TwilioSmsClient, type TwilioSmsClientOptions } from "./twilio/messaging.js";
 import { registerTwilioFormParser } from "./twilio/form.js";
 import { TwilioSessionRegistry } from "./twilio/session-registry.js";
@@ -14,10 +16,17 @@ export interface TwilioSmsOptions extends TwilioSmsClientOptions {
   readonly puzzleClue: string;
 }
 
+export interface DashboardOptions {
+  readonly engine: GameEngine;
+  readonly accessToken: string;
+  readonly telemetry?: DashboardTelemetryHub;
+}
+
 export interface BuildAppOptions {
   logger?: FastifyServerOptions["logger"];
   voice?: TwilioVoiceOptions;
   sms?: TwilioSmsOptions;
+  dashboard?: DashboardOptions;
 }
 
 function speechFallback(language: "en" | "fr", delivered: boolean): string {
@@ -27,8 +36,8 @@ function speechFallback(language: "en" | "fr", delivered: boolean): string {
       : "I've just sent the electrical schematic by text. Examine it and tell me what you can infer.";
   }
   return language === "fr"
-    ? "Le schéma n'a pas pu être envoyé. La liaison SMS est instable ; nous devons réessayer."
-    : "The schematic could not be sent. The messaging link is unstable; we need to try again.";
+    ? "Le schéma n'a pas pu être envoyé. La liaison SMS est instable ; nous devons continuer autrement."
+    : "The schematic could not be sent. The messaging link is unstable; we need to continue another way.";
 }
 
 export async function buildApp(options: BuildAppOptions = {}) {
@@ -46,6 +55,12 @@ export async function buildApp(options: BuildAppOptions = {}) {
   if (options.voice && options.sms && options.voice.engine !== options.sms.engine) {
     throw new Error("Twilio Voice and SMS must share the same GameEngine instance.");
   }
+  if (options.dashboard && options.voice && options.dashboard.engine !== options.voice.engine) {
+    throw new Error("Dashboard telemetry and Twilio Voice must share the same GameEngine instance.");
+  }
+  if (options.dashboard && options.sms && options.dashboard.engine !== options.sms.engine) {
+    throw new Error("Dashboard telemetry and Twilio SMS must share the same GameEngine instance.");
+  }
   if (options.voice && options.sms && (
     options.voice.authToken !== options.sms.authToken ||
     options.voice.publicBaseUrl !== options.sms.publicBaseUrl
@@ -56,6 +71,21 @@ export async function buildApp(options: BuildAppOptions = {}) {
   const registry = new TwilioSessionRegistry();
   if (options.voice || options.sms) registerTwilioFormParser(app);
 
+  const telemetry = options.dashboard?.telemetry ??
+    (options.dashboard ? new DashboardTelemetryHub(options.dashboard.engine) : undefined);
+  const ownsTelemetry = Boolean(options.dashboard && !options.dashboard.telemetry);
+
+  if (options.dashboard && telemetry) {
+    await registerDashboardRoutes(app, {
+      engine: options.dashboard.engine,
+      accessToken: options.dashboard.accessToken,
+      telemetry
+    });
+    if (ownsTelemetry) {
+      app.addHook("onClose", async () => telemetry.close());
+    }
+  }
+
   if (options.sms) {
     if (!options.sms.puzzleClue.trim() || options.sms.puzzleClue.length > 1_600) {
       throw new Error("The configured SMS puzzle clue must contain 1 to 1600 characters.");
@@ -65,37 +95,62 @@ export async function buildApp(options: BuildAppOptions = {}) {
       engine: options.sms.engine,
       registry,
       authToken: options.sms.authToken,
-      publicBaseUrl: options.sms.publicBaseUrl
+      publicBaseUrl: options.sms.publicBaseUrl,
+      onTelemetry: telemetry?.publish.bind(telemetry)
     });
+  }
 
-    if (options.voice) {
-      const originalHandler = options.voice.onPuzzleOneSolved;
-      await registerTwilioVoiceRoutes(app, {
-        ...options.voice,
+  if (options.voice) {
+    const originalVoice = options.voice;
+    const originalPuzzleHandler = originalVoice.onPuzzleOneSolved;
+    const originalConnected = originalVoice.onSessionConnected;
+    const originalEnded = originalVoice.onSessionEnded;
+
+    const voiceOptions: TwilioVoiceOptions = {
+      ...originalVoice,
+      onSessionConnected: async (input) => {
+        telemetry?.publish({ type: "voice_connected", sessionId: input.sessionId });
+        await originalConnected?.(input);
+      },
+      onSessionEnded: async (input) => {
+        telemetry?.publish({ type: "voice_disconnected", sessionId: input.sessionId });
+        await originalEnded?.(input);
+      },
+      ...(options.sms ? {
         onPuzzleOneSolved: async (input) => {
-          try {
-            await originalHandler?.(input);
-          } catch (error) {
-            app.log.warn({ err: error }, "Custom puzzle-one callback failed");
-          }
+          try { await originalPuzzleHandler?.(input); }
+          catch (error) { app.log.warn({ err: error }, "Custom puzzle-one callback failed"); }
 
           const binding = registry.getBySessionId(input.sessionId);
           if (!binding) {
             input.sendText(speechFallback(input.language, false), true);
+            telemetry?.publish({ type: "sms_outbound_failed", sessionId: input.sessionId, details: { reason: "session_binding_missing" } });
             return;
           }
+
+          const startedAt = Date.now();
+          telemetry?.publish({ type: "sms_outbound_started", sessionId: input.sessionId });
           try {
-            await client.send({ to: binding.playerNumber, body: options.sms!.puzzleClue });
+            const sent = await client!.send({ to: binding.playerNumber, body: options.sms!.puzzleClue });
+            telemetry?.publish({
+              type: "sms_outbound_sent", sessionId: input.sessionId,
+              details: { durationMs: Date.now() - startedAt, providerStatus: sent.status ?? "unknown" }
+            });
             input.sendText(speechFallback(input.language, true), true);
-          } catch (error) {
-            app.log.error({ err: error }, "Failed to send the puzzle schematic by SMS");
+          } catch {
+            telemetry?.publish({
+              type: "sms_outbound_failed", sessionId: input.sessionId,
+              details: { durationMs: Date.now() - startedAt, reason: "provider_error" }
+            });
+            app.log.error("Failed to send the puzzle schematic by SMS");
             input.sendText(speechFallback(input.language, false), true);
           }
         }
-      }, registry);
-    }
-  } else if (options.voice) {
-    await registerTwilioVoiceRoutes(app, options.voice, registry);
+      } : {
+        onPuzzleOneSolved: async (input) => { await originalPuzzleHandler?.(input); }
+      })
+    };
+    await registerTwilioVoiceRoutes(app, voiceOptions, registry);
   }
 
   return app;
