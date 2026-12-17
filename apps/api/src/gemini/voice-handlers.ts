@@ -53,11 +53,19 @@ export function createGeminiVoiceHandlers(input: {
       let lastValidation: "none" | "incorrect" | "accepted" = "none";
       if (snapshot.status === "puzzle_3") {
         const result = await input.engine.submitNavigation(sessionId, text);
-        if (result.session) snapshot = result.session;
+        if (!result.session) return;
+        snapshot = result.session;
         lastValidation = result.accepted ? "accepted" : "incorrect";
+        if (snapshot.status === "lost" || snapshot.status === "closed") {
+          const line = snapshot.terminalReason === "disconnected"
+            ? MISSION_CONTENT[language].disconnectedMessage
+            : MISSION_CONTENT[language].timeoutMessage;
+          sendText(line, true);
+          return;
+        }
       }
 
-      if (![ "puzzle_1", "puzzle_2", "puzzle_3", "won" ].includes(snapshot.status)) return;
+      if (!["puzzle_1", "puzzle_2", "puzzle_3", "won"].includes(snapshot.status)) return;
       const context = createMissionDialogueContext(
         language,
         snapshot.status,
