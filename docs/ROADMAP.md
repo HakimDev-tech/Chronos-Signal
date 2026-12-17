@@ -96,7 +96,7 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [x] Display AI latency and provider failure metrics.
 - [x] Implement loading, disconnected, empty, and error states; do not inject mock data.
 
-**Status:** Implementation prepared in feat/phase-6-dashboard-telemetry. GameEngine now exposes isolated event subscriptions; DashboardTelemetryHub streams snapshots, events, and one-second authoritative heartbeats. Dashboard access uses a 32-character shared secret to mint single-use 30-second WebSocket tickets, with rate limiting. The React UI is read-only and reconnects with bounded backoff. Automated tests cover event subscription, PII filtering, bounded event history, heartbeats, ticket expiry/single-use, bearer authentication, and rate limiting. A same-origin browser/WebSocket session and production deployment remain unverified. Awaiting CI validation and merge.
+**Status:** Complete and merged in [PR #12](https://github.com/HakimDev-tech/Chronos-Signal/pull/12), commit `2b39470dc6e8863536a34d2907c3dc9f360a0d9b`. GitHub Actions run [50121801378](https://github.com/HakimDev-tech/Chronos-Signal/actions/runs/50121801378) passed clean installation, typecheck, 78 tests, and production builds on Node.js 22 and 24. GameEngine exposes isolated event subscriptions; DashboardTelemetryHub streams snapshots, events, and one-second authoritative heartbeats. Dashboard access uses a 32-character shared secret to mint single-use 30-second WebSocket tickets, with rate limiting. The React UI is read-only and reconnects with bounded backoff. A same-origin browser/WebSocket session and production deployment remain unverified.
 
 **Exit criteria:** dashboard shows real backend state and events, with no production mock data.
 
