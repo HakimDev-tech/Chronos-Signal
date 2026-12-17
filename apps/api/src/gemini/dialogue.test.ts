@@ -90,6 +90,40 @@ describe("GeminiDialogue", () => {
     expect(sendText).not.toHaveBeenCalled();
   });
 
+  it("aborts a Gemini request when the provider exceeds the configured timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetcher = vi.fn<typeof fetch>((_input, init) => new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal?.addEventListener("abort", () => reject(signal.reason ?? new Error("aborted")), { once: true });
+      }));
+      const telemetry = vi.fn();
+      const dialogue = new GeminiDialogue({
+        apiKey: "test-key",
+        timeoutMs: 500,
+        fetcher,
+        onTelemetry: telemetry
+      });
+      const pending = dialogue.beginSession({
+        sessionId: "timeout-session",
+        language: "en",
+        context: { status: "briefing", remainingMs: null },
+        sendText: vi.fn()
+      });
+
+      await vi.advanceTimersByTimeAsync(500);
+      await expect(pending).rejects.toThrow();
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(telemetry.mock.calls.map(([event]) => event.type)).toContain("ai_request_failed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("fails closed on provider errors", async () => {
     const dialogue = new GeminiDialogue({
       apiKey: "test-key",
