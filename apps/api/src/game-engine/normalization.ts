@@ -20,3 +20,8 @@ export function nextDtmfProgress(current: string, key: string, expected: string)
   }
   return "";
 }
+
+/** Speech transcripts often add terminal punctuation; strip boundary punctuation only. */
+export function normalizeNavigationAnswer(value: string): string {
+  return normalizeAnswer(value).replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, "");
+}
