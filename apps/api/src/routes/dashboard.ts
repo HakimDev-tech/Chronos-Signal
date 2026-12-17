@@ -104,7 +104,11 @@ export async function registerDashboardRoutes(app: FastifyInstance, options: Das
       return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Dashboard authentication required" } });
     }
     const ticket = tickets.issue();
-    return reply.code(200).send({ ticket, expiresInSeconds: 30 });
+    return reply
+      .header("cache-control", "no-store, max-age=0")
+      .header("pragma", "no-cache")
+      .code(200)
+      .send({ ticket, expiresInSeconds: 30 });
   });
 
   app.get("/dashboard/stream", { websocket: true }, (socket, request) => {
