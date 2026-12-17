@@ -18,6 +18,7 @@ export interface MissionLanguageContent {
   readonly dtmfRetry: string;
   readonly timeoutMessage: string;
   readonly disconnectedMessage: string;
+  readonly smsLinkFailureMessage: string;
   readonly commonFacts: readonly string[];
   readonly objectives: Partial<Record<SessionStatus, string>>;
   readonly facts: Partial<Record<SessionStatus, readonly string[]>>;
