@@ -244,7 +244,7 @@ describe("GameEngine", () => {
   });
   it("accepts terminal punctuation in spoken navigation transcripts", async () => {
     const id = await activeSession();
-    await solveAirlock(id);
+    for (const digit of rules.airlockSequence) await engine.submitDtmf(id, digit);
     await engine.submitSms(id, "NOVA-7");
     const result = await engine.submitNavigation(id, "  VEGA. ");
     expect(result.accepted).toBe(true);
