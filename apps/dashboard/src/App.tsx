@@ -56,7 +56,7 @@ function SessionCard({ session, now, clockOffset }: { session: DashboardSession;
       <div className="puzzle-progress">
         <span className="progress-label">MISSION OBJECTIVES</span>
         <div className="objective-row">
-          <span className={session.status !== "puzzle_1" && session.status !== "briefing" && session.status !== "created" ? "complete" : ""}>01 · AIRLOCK</span>
+          <span className={session.progress.airlockSolved ? "complete" : ""}>01 · AIRLOCK {session.progress.airlockSolved ? "✓" : session.progress.airlockInputLength ? "…" : ""}</span>
           <span className={session.progress.powerCoreSolved ? "complete" : ""}>02 · POWER CORE</span>
           <span className={session.progress.navigationSolved ? "complete" : ""}>03 · NAVIGATION</span>
         </div>
@@ -172,7 +172,7 @@ export default function App() {
 
           <section className="content-section">
             <div className="section-heading">
-              <div><p className="eyebrow">SESSION REGISTRY</p><h2>Active missions <span>{activeSessions.length}</span></h2></div>
+              <div><p className="eyebrow">SESSION REGISTRY</p><h2>Active missions <span>{snapshot.totals.active}</span></h2></div>
               <span className="section-note">Showing latest {snapshot.sessions.length} sessions</span>
             </div>
             {snapshot.sessions.length === 0 ? (
