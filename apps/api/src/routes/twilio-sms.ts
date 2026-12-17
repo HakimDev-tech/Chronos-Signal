@@ -2,12 +2,14 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { GameEngine } from "../game-engine/index.js";
 import type { Language } from "../game-engine/types.js";
 import { asTwilioForm } from "../twilio/form.js";
-import { TwilioSessionRegistry } from "../twilio/session-registry.js";
+import type { TwilioSessionRegistryLike } from "../twilio/session-registry.js";
+import type { PostgresGameStore } from "../persistence/postgres.js";
 import { validateTwilioSignature } from "../twilio/signature.js";
 
 export interface TwilioSmsWebhookOptions {
   readonly engine: GameEngine;
-  readonly registry: TwilioSessionRegistry;
+  readonly registry: TwilioSessionRegistryLike;
+  readonly idempotencyStore?: PostgresGameStore;
   readonly authToken: string;
   readonly publicBaseUrl: string;
   readonly deduplicationTtlMs?: number;
@@ -81,6 +83,8 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
     for (const [sid, entry] of processed) {
       if (entry.expiresAt <= now) processed.delete(sid);
     }
+    const durableCached = await options.idempotencyStore?.getSmsResponse(messageSid);
+    if (durableCached) return sendTwiml(reply, durableCached);
     const cached = processed.get(messageSid);
     if (cached) return sendTwiml(reply, cached.responseBody);
 
@@ -95,15 +99,17 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
 
     const processing = (async (): Promise<string> => {
       let replyMessage: string | undefined;
-      const binding = options.registry.getByPhonePair(from, to);
+      const binding = await options.registry.getByPhonePair(from, to);
       if (!binding) {
+        if (options.idempotencyStore && !(await options.idempotencyStore.claimUnmatchedSms(messageSid))) return EMPTY_TWIML;
         options.onTelemetry?.({ type: "sms_inbound_unmatched", sessionId: null, details: { bodyLength: body.length } });
       } else {
         const snapshot = await options.engine.getSession(binding.sessionId);
         if (snapshot?.status === "puzzle_2") {
           // The engine is the sole validator. Wrong answers are still consumed
           // exactly once; provider retries must not duplicate domain events.
-          const result = await options.engine.submitSms(binding.sessionId, body);
+          const result = await options.engine.submitSms(binding.sessionId, body, options.idempotencyStore ? messageSid : undefined);
+          if (result.reason === "duplicate_message") return EMPTY_TWIML;
           options.onTelemetry?.({
             type: result.accepted ? "sms_inbound_accepted" : "sms_inbound_rejected",
             sessionId: binding.sessionId,
@@ -112,6 +118,7 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
           const language = result.session?.language ?? snapshot.language;
           if (language) replyMessage = options.onSmsResult?.({ language, accepted: result.accepted });
         } else {
+          if (options.idempotencyStore && !(await options.idempotencyStore.claimUnmatchedSms(messageSid))) return EMPTY_TWIML;
           options.onTelemetry?.({
             type: "sms_inbound_ignored", sessionId: binding.sessionId,
             details: { status: snapshot?.status ?? "missing_session" }
@@ -120,6 +127,7 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
       }
 
       const responseBody = replyMessage ? messageTwiml(replyMessage) : EMPTY_TWIML;
+      if (options.idempotencyStore) await options.idempotencyStore.saveSmsResponse(messageSid, responseBody, deduplicationTtlMs);
       processed.set(messageSid, { expiresAt: Date.now() + deduplicationTtlMs, responseBody });
       while (processed.size > maxDeduplicationEntries) {
         const oldest = processed.keys().next().value;
