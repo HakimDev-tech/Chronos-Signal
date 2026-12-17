@@ -71,8 +71,18 @@ npm run build
 | HOST | 0.0.0.0 | API bind address |
 | PORT | 3000 | API port |
 | LOG_LEVEL | info | Pino log level |
+| GEMINI_API_KEY | — | Optional server-side Gemini credential |
+| GEMINI_MODEL | gemini-4-hydrogen | Gemini model identifier |
+| GEMINI_TIMEOUT_MS | 7000 | Maximum Gemini request time in milliseconds |
+| TWILIO_ACCOUNT_SID | — | Optional Twilio account SID |
+| TWILIO_AUTH_TOKEN | — | Optional Twilio Auth Token |
+| TWILIO_FROM_NUMBER | — | E.164 sender number; mutually exclusive with Messaging Service SID |
+| TWILIO_MESSAGING_SERVICE_SID | — | Optional Twilio Messaging Service sender pool |
+| TWILIO_PUBLIC_BASE_URL | — | Public HTTPS origin used for signed webhooks |
+| TWILIO_WEBSOCKET_URL | — | Public WSS ConversationRelay endpoint |
+| TWILIO_SMS_PUZZLE_CLUE | — | Injected outbound schematic/clue text, up to 1600 characters |
 
-Invalid values fail API startup with a configuration error. Do not commit real credentials or local environment files.
+Invalid values fail API startup with a configuration error. Twilio and Gemini integrations are composed explicitly through buildApp after production game rules and narrative content are loaded; setting credentials alone does not enable provider routes. Do not commit real credentials or local environment files.
 
 ## Dependency reproducibility
 

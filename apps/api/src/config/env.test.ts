@@ -21,7 +21,13 @@ describe("loadEnvironment", () => {
       LOG_LEVEL: "warn",
       GEMINI_API_KEY: " secret ",
       GEMINI_MODEL: "gemini-4-neon",
-      GEMINI_TIMEOUT_MS: "9000"
+      GEMINI_TIMEOUT_MS: "9000",
+      TWILIO_ACCOUNT_SID: "AC" + "a".repeat(32),
+      TWILIO_AUTH_TOKEN: " twilio-secret ",
+      TWILIO_FROM_NUMBER: "+213555000001",
+      TWILIO_PUBLIC_BASE_URL: "https://chronos.example.test",
+      TWILIO_WEBSOCKET_URL: "wss://chronos.example.test/twilio/voice/stream",
+      TWILIO_SMS_PUZZLE_CLUE: "schematic"
     })).toEqual({
       NODE_ENV: "production",
       HOST: "127.0.0.1",
@@ -29,7 +35,13 @@ describe("loadEnvironment", () => {
       LOG_LEVEL: "warn",
       GEMINI_API_KEY: "secret",
       GEMINI_MODEL: "gemini-4-neon",
-      GEMINI_TIMEOUT_MS: 9_000
+      GEMINI_TIMEOUT_MS: 9_000,
+      TWILIO_ACCOUNT_SID: "AC" + "a".repeat(32),
+      TWILIO_AUTH_TOKEN: "twilio-secret",
+      TWILIO_FROM_NUMBER: "+213555000001",
+      TWILIO_PUBLIC_BASE_URL: "https://chronos.example.test",
+      TWILIO_WEBSOCKET_URL: "wss://chronos.example.test/twilio/voice/stream",
+      TWILIO_SMS_PUZZLE_CLUE: "schematic"
     });
   });
 
@@ -41,7 +53,13 @@ describe("loadEnvironment", () => {
     ["NODE_ENV", "staging"],
     ["LOG_LEVEL", "verbose"],
     ["GEMINI_API_KEY", "   "],
-    ["GEMINI_TIMEOUT_MS", "400"]
+    ["GEMINI_TIMEOUT_MS", "400"],
+    ["TWILIO_ACCOUNT_SID", "AC123"],
+    ["TWILIO_FROM_NUMBER", "0555000001"],
+    ["TWILIO_PUBLIC_BASE_URL", "http://chronos.example.test"],
+    ["TWILIO_WEBSOCKET_URL", "https://chronos.example.test/stream"],
+    ["TWILIO_SMS_PUZZLE_CLUE", " "],
+    ["GEMINI_API_KEY", ""]
   ])("rejects invalid %s value %s", (key, value) => {
     expect(() => loadEnvironment({ [key]: value })).toThrow("Invalid environment configuration");
   });
