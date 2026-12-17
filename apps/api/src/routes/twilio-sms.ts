@@ -73,9 +73,7 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
       if (expiresAt <= now) processed.delete(sid);
     }
     if (processed.has(messageSid) || inFlight.has(messageSid)) {
-      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(
-        replyMessage ? messageTwiml(replyMessage) : EMPTY_TWIML
-      );
+      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(EMPTY_TWIML);
     }
 
     inFlight.add(messageSid);
@@ -111,7 +109,9 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
         if (oldest === undefined) break;
         processed.delete(oldest);
       }
-      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(EMPTY_TWIML);
+      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(
+        replyMessage ? messageTwiml(replyMessage) : EMPTY_TWIML
+      );
     } catch (error) {
       app.log.error({ err: error }, "Inbound Twilio SMS processing failed");
       return reply.code(500).send({ error: { code: "SMS_PROCESSING_FAILED", message: "Temporary processing failure" } });
