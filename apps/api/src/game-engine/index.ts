@@ -18,6 +18,9 @@ interface MutableSession {
   status: SessionStatus;
   language: Language | null;
   createdAt: number;
+  lastActivityAt: number;
+  terminalAt: number | null;
+  nextEventSequence: number;
   missionStartedAt: number | null;
   deadlineAt: number | null;
   terminalReason: TerminalReason | null;
@@ -35,6 +38,10 @@ export interface GameEngineOptions {
   readonly createId?: () => string;
   readonly onEvent?: (event: GameEvent) => void;
   readonly onEventError?: (error: unknown, event: GameEvent) => void;
+  readonly maxSessions?: number;
+  readonly terminalSessionTtlMs?: number;
+  readonly idleSessionTtlMs?: number;
+  readonly maxEventsPerSession?: number;
 }
 
 const ACTIVE_STATES: readonly SessionStatus[] = ["puzzle_1", "puzzle_2", "puzzle_3"];
@@ -52,6 +59,10 @@ export class GameEngine {
   private readonly rules: GameRules;
   private readonly onEvent: ((event: GameEvent) => void) | undefined;
   private readonly onEventError: ((error: unknown, event: GameEvent) => void) | undefined;
+  private readonly maxSessions: number;
+  private readonly terminalSessionTtlMs: number;
+  private readonly idleSessionTtlMs: number;
+  private readonly maxEventsPerSession: number;
   private readonly eventListeners = new Set<(event: GameEvent) => void>();
 
   constructor(options: GameEngineOptions) {
@@ -76,9 +87,26 @@ export class GameEngine {
     this.createId = options.createId ?? randomUUID;
     this.onEvent = options.onEvent;
     this.onEventError = options.onEventError;
+    this.maxSessions = options.maxSessions ?? 10_000;
+    this.terminalSessionTtlMs = options.terminalSessionTtlMs ?? 60 * 60_000;
+    this.idleSessionTtlMs = options.idleSessionTtlMs ?? 10 * 60_000;
+    this.maxEventsPerSession = options.maxEventsPerSession ?? 500;
+    if (!Number.isInteger(this.maxSessions) || this.maxSessions < 1 || this.maxSessions > 100_000) {
+      throw new Error("Game session capacity must be between 1 and 100000.");
+    }
+    if (!Number.isInteger(this.terminalSessionTtlMs) || this.terminalSessionTtlMs < 60_000 || this.terminalSessionTtlMs > 7 * 24 * 60 * 60_000) {
+      throw new Error("Terminal session retention must be between one minute and seven days.");
+    }
+    if (!Number.isInteger(this.idleSessionTtlMs) || this.idleSessionTtlMs < 60_000 || this.idleSessionTtlMs > 24 * 60 * 60_000) {
+      throw new Error("Pre-mission session idle retention must be between one minute and 24 hours.");
+    }
+    if (!Number.isInteger(this.maxEventsPerSession) || this.maxEventsPerSession < 1 || this.maxEventsPerSession > 10_000) {
+      throw new Error("Per-session event history must be between 1 and 10000 entries.");
+    }
   }
 
   async createSession(): Promise<GameSessionSnapshot> {
+    this.ensureCapacity();
     const id = this.createId();
     if (this.sessions.has(id)) throw new Error("Session ID collision.");
 
@@ -87,6 +115,9 @@ export class GameEngine {
       status: "created",
       language: null,
       createdAt: this.now(),
+      lastActivityAt: this.now(),
+      terminalAt: null,
+      nextEventSequence: 1,
       missionStartedAt: null,
       deadlineAt: null,
       terminalReason: null,
@@ -179,6 +210,7 @@ export class GameEngine {
 
       session.navigationSolved = true;
       session.status = "won";
+      session.terminalAt = this.now();
       this.clearDeadline(session);
       this.record(session, "puzzle_solved", { puzzle: 3 });
       this.record(session, "mission_won");
@@ -191,6 +223,7 @@ export class GameEngine {
       if (isTerminal(session.status)) return this.reject(session, "already_terminal");
       if (session.status === "created" || session.status === "briefing") {
         session.status = "closed";
+        session.terminalAt = this.now();
         this.clearDeadline(session);
         this.record(session, "session_closed", { reason: "disconnected" });
       } else {
@@ -221,6 +254,7 @@ export class GameEngine {
   }
 
   async listSessions(): Promise<readonly GameSessionSnapshot[]> {
+    this.pruneSessions();
     const ids = [...this.sessions.keys()];
     const snapshots = await Promise.all(ids.map((id) => this.getSession(id)));
     return snapshots.filter((value): value is GameSessionSnapshot => value !== null);
@@ -229,6 +263,7 @@ export class GameEngine {
   dispose(): void {
     for (const session of this.sessions.values()) this.clearDeadline(session);
     this.sessions.clear();
+    this.queues.clear();
     this.eventListeners.clear();
   }
 
@@ -236,6 +271,7 @@ export class GameEngine {
     sessionId: string,
     operation: (session: MutableSession) => GameCommandResult
   ): Promise<GameCommandResult> {
+    this.pruneSessions();
     const session = this.sessions.get(sessionId);
     if (!session) return { accepted: false, reason: "session_not_found", session: null };
     return this.enqueue(session, () => {
@@ -248,6 +284,7 @@ export class GameEngine {
     sessionId: string,
     operation: (session: MutableSession) => T
   ): Promise<T | null> {
+    this.pruneSessions();
     const session = this.sessions.get(sessionId);
     if (!session) return null;
     return this.enqueue(session, () => {
@@ -268,6 +305,36 @@ export class GameEngine {
     } finally {
       release();
       if (this.queues.get(session.id) === current) this.queues.delete(session.id);
+    }
+  }
+
+  private removeSession(session: MutableSession): void {
+    this.clearDeadline(session);
+    this.sessions.delete(session.id);
+    this.queues.delete(session.id);
+  }
+
+  private pruneSessions(): void {
+    const now = this.now();
+    for (const session of this.sessions.values()) {
+      if (this.queues.has(session.id)) continue;
+      const terminalExpired = session.terminalAt !== null &&
+        now - session.terminalAt >= this.terminalSessionTtlMs;
+      const preMissionIdle = session.deadlineAt === null &&
+        !isTerminal(session.status) &&
+        now - session.lastActivityAt >= this.idleSessionTtlMs;
+      if (terminalExpired || preMissionIdle) this.removeSession(session);
+    }
+  }
+
+  private ensureCapacity(): void {
+    this.pruneSessions();
+    while (this.sessions.size >= this.maxSessions) {
+      const oldestTerminal = [...this.sessions.values()]
+        .filter((session) => session.terminalAt !== null && !this.queues.has(session.id))
+        .sort((a, b) => a.terminalAt! - b.terminalAt!)[0];
+      if (!oldestTerminal) throw new Error("Maximum in-memory game session capacity reached.");
+      this.removeSession(oldestTerminal);
     }
   }
 
@@ -308,6 +375,7 @@ export class GameEngine {
   private lose(session: MutableSession, reason: TerminalReason): void {
     if (isTerminal(session.status)) return;
     session.status = "lost";
+    session.terminalAt = this.now();
     session.terminalReason = reason;
     this.clearDeadline(session);
     this.record(session, "mission_lost", { reason });
@@ -330,14 +398,18 @@ export class GameEngine {
     type: GameEventType,
     data: Readonly<Record<string, string | number | boolean>> = {}
   ): void {
+    session.lastActivityAt = this.now();
     const event: GameEvent = Object.freeze({
-      sequence: session.events.length + 1,
+      sequence: session.nextEventSequence++,
       sessionId: session.id,
       type,
       occurredAt: this.now(),
       data: Object.freeze({ ...data })
     });
     session.events.push(event);
+    if (session.events.length > this.maxEventsPerSession) {
+      session.events.splice(0, session.events.length - this.maxEventsPerSession);
+    }
     const observers = [...this.eventListeners];
     if (this.onEvent) observers.unshift(this.onEvent);
     for (const observer of observers) {
