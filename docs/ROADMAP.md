@@ -71,7 +71,7 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [x] Keep Gemini tool-free; route all game actions through deterministic server-side handlers.
 - [x] Test conversation isolation, interruption cancellation, provider failure, and non-authoritative model behavior.
 
-**Status:** Adapter implementation prepared in `feat/phase-4-gemini-dialogue`. It uses the Gemini Interactions API with `gemini-4-hydrogen`, streaming text deltas, `store: false`, bounded in-memory history, and a 7-second default timeout. The model has no tools and cannot mutate the Game Engine. Unit tests use mocked SSE responses; real Gemini credentials and a live phone call have not been tested. Awaiting CI validation and merge.
+**Status:** Complete. The streaming Gemini adapter and ConversationRelay integration were merged in [PR #10](https://github.com/HakimDev-tech/Chronos-Signal/pull/10), commit `7aa24b3478f96f5d09d0388808b46ae92862410f`. GitHub Actions run [50118007257](https://github.com/HakimDev-tech/Chronos-Signal/actions/runs/50118007257) passed clean installation, typecheck, 47 tests, and production builds on Node.js 22 and 24. The adapter uses the Gemini Interactions API with `gemini-4-hydrogen`, streamed text deltas, `store: false`, bounded per-session in-memory history, and a 7-second default timeout. Gemini has no tools; spoken navigation is submitted verbatim to the Game Engine for deterministic validation. Real Gemini credentials and a live phone call remain unverified.
 
 **Exit criteria:** Elias is conversational and immersive without having authority over game state.
 
