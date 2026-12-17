@@ -242,6 +242,41 @@ describe("GameEngine", () => {
     expect(selected.session?.status).toBe("briefing");
     observerEngine.dispose();
   });
+  it("uses a language-specific DTMF sequence when configured", async () => {
+    const localizedEngine = new GameEngine({
+      rules: {
+        airlockSequence: "1111",
+        airlockSequenceByLanguage: { en: "2222", fr: "3333" },
+        powerCoreAnswer: "NOVA-7",
+        navigationAnswer: "VECTOR B"
+      },
+      createId: (() => { let id = 0; return () => "localized-" + ++id; })()
+    });
+    const english = await localizedEngine.createSession();
+    await localizedEngine.selectLanguage(english.id, "en");
+    await localizedEngine.startMission(english.id);
+    for (const digit of "2222") await localizedEngine.submitDtmf(english.id, digit);
+    expect((await localizedEngine.getSession(english.id))?.status).toBe("puzzle_2");
+
+    const french = await localizedEngine.createSession();
+    await localizedEngine.selectLanguage(french.id, "fr");
+    await localizedEngine.startMission(french.id);
+    for (const digit of "3333") await localizedEngine.submitDtmf(french.id, digit);
+    expect((await localizedEngine.getSession(french.id))?.status).toBe("puzzle_2");
+    localizedEngine.dispose();
+  });
+
+  it("rejects invalid language-specific DTMF rules", () => {
+    expect(() => new GameEngine({
+      rules: {
+        airlockSequence: "1111",
+        airlockSequenceByLanguage: { fr: "12X4" },
+        powerCoreAnswer: "NOVA-7",
+        navigationAnswer: "VECTOR B"
+      }
+    })).toThrow("Game rules must define a valid DTMF sequence");
+  });
+
   it("supports independent event subscriptions and unsubscribe", async () => {
     const id = await activeSession();
     const received: GameEvent[] = [];
