@@ -101,13 +101,15 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** dashboard shows real backend state and events, with no production mock data.
 
 ## Phase 7 — Narrative and bilingual experience
-- [ ] Finalize English and French dialogue.
-- [ ] Validate language selection and language isolation per session.
-- [ ] Tune dialogue length, pacing, and turn-taking.
-- [ ] Review hints and puzzle clarity.
-- [ ] Review audio transitions and sound design where supported.
+- [x] Finalize English and French dialogue, briefing, hints, SMS clues, and terminal lines.
+- [x] Validate language selection and language isolation per session.
+- [x] Constrain dialogue to one or two spoken sentences and stream short TTS chunks.
+- [x] Review puzzle logic, hint progression, and answer isolation from Gemini.
+- [x] Review audio transitions and sound design supported by ConversationRelay; custom sound effects are intentionally out of scope.
 
-**Exit criteria:** both language paths are complete and playable without narrative or language-state defects.
+**Status:** Implementation prepared in feat/phase-7-bilingual-mission. Production content is defined in [MISSION_CONTENT.md](MISSION_CONTENT.md). English and French use separate DTMF codes derived from localized keypad labels; the SMS schematic answer is K2; the navigation beacon answer is VEGA. A correct SMS answer returns the navigation chart in a localized TwiML reply; incorrect answers receive a localized hint. Gemini receives curated objectives and hints, never accepted answer fields, and spoken navigation is normalized for speech-recognition punctuation before Game Engine validation. The server now enables the full mission only when the complete Gemini, Twilio Voice/SMS, public HTTPS/WSS, and dashboard configuration is present; partial configuration fails startup. Automated tests cover localized rules/content, dialogue context, terminal outcomes, SMS reply escaping/idempotency, and all-or-none environment configuration. Live TTS pronunciation, provider calls, and phone-device playability remain unverified.
+
+**Exit criteria:** both language paths are complete and playable without narrative or language-state defects. Live call validation remains in Phase 9.
 
 ## Phase 8 — Reliability
 - [ ] Test concurrent sessions and session isolation.
