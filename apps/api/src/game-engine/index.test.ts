@@ -242,4 +242,16 @@ describe("GameEngine", () => {
     expect(selected.session?.status).toBe("briefing");
     observerEngine.dispose();
   });
+  it("supports independent event subscriptions and unsubscribe", async () => {
+    const id = await activeSession();
+    const received: GameEvent[] = [];
+    const unsubscribe = engine.subscribe((event) => received.push(event));
+    await engine.submitDtmf(id, "1");
+    expect(received.map((event) => event.type)).toContain("dtmf_received");
+    unsubscribe();
+    const count = received.length;
+    await engine.submitDtmf(id, "9");
+    expect(received).toHaveLength(count);
+  });
+
 });
