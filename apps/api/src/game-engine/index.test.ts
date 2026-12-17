@@ -246,7 +246,7 @@ describe("GameEngine", () => {
     const id = await activeSession();
     for (const digit of rules.airlockSequence) await engine.submitDtmf(id, digit);
     await engine.submitSms(id, "NOVA-7");
-    const result = await engine.submitNavigation(id, "  VEGA. ");
+    const result = await engine.submitNavigation(id, "  " + rules.navigationAnswer + ". ");
     expect(result.accepted).toBe(true);
     expect(result.session?.status).toBe("won");
   });
