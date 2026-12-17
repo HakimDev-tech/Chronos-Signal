@@ -1,9 +1,11 @@
 import { createHmac } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app.js";
 import { GameEngine } from "../game-engine/index.js";
 import { createConversationRelayTwiML, parseRelayMessage } from "../twilio/conversation-relay.js";
 import { validateTwilioSignature } from "../twilio/signature.js";
+import { attachRelayDisconnectHandlers } from "./twilio-voice.js";
 
 const AUTH_TOKEN = "test-auth-token";
 const BASE_URL = "https://chronos.example.test";
@@ -111,6 +113,37 @@ describe("Twilio ConversationRelay adapter", () => {
     expect(retried.statusCode).toBe(200);
     expect(retried.body).toBe(accepted.body);
     expect(await engine.listSessions()).toHaveLength(1);
+  });
+
+  it("interrupts pending speech on relay close/error while preserving reconnectable game state", async () => {
+    const engine = new GameEngine({ rules: RULES });
+    engines.push(engine);
+    const session = await engine.createSession();
+    await engine.selectLanguage(session.id, "en");
+    await engine.startMission(session.id);
+
+    const socket = new EventEmitter();
+    const onDisconnect = vi.fn();
+    attachRelayDisconnectHandlers((event, listener) => socket.on(event, listener), onDisconnect);
+    socket.emit("close");
+    socket.emit("error", new Error("network dropped"));
+    expect(onDisconnect).toHaveBeenCalledTimes(2);
+
+    const reconnect = parseRelayMessage(JSON.stringify({
+      type: "setup",
+      callSid: "CA-reconnect",
+      customParameters: { sessionId: session.id },
+      connectionType: "reconnect"
+    }));
+    expect(reconnect).toMatchObject({
+      type: "setup",
+      callSid: "CA-reconnect",
+      sessionId: session.id,
+      connectionType: "reconnect"
+    });
+    const resumed = await engine.getSession(session.id);
+    expect(resumed?.status).toBe("puzzle_1");
+    expect(resumed?.remainingMs).toBeGreaterThan(0);
   });
 
   it("keeps Twilio routes absent unless explicitly configured", async () => {

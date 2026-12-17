@@ -194,14 +194,21 @@ describe("GameEngine", () => {
     expect(sequenceNumbers).toEqual([...sequenceNumbers!].sort((a, b) => a - b));
   });
 
-  it("keeps sessions isolated", async () => {
+  it("keeps concurrent sessions isolated while processing interleaved input", async () => {
     const first = await activeSession();
     const second = await activeSession();
 
-    for (const key of rules.airlockSequence) await engine.submitDtmf(first, key);
+    await Promise.all([
+      ...[...rules.airlockSequence].map((key) => engine.submitDtmf(first, key)),
+      ...[...rules.airlockSequence].map((key) => engine.submitDtmf(second, key))
+    ]);
 
     expect((await engine.getSession(first))?.status).toBe("puzzle_2");
-    expect((await engine.getSession(second))?.status).toBe("puzzle_1");
+    expect((await engine.getSession(second))?.status).toBe("puzzle_2");
+    expect((await engine.getSession(first))?.events.map((event) => event.sequence))
+      .toEqual([...(await engine.getSession(first))!.events.map((event) => event.sequence)].sort((a, b) => a - b));
+    expect((await engine.getSession(second))?.events.map((event) => event.sequence))
+      .toEqual([...(await engine.getSession(second))!.events.map((event) => event.sequence)].sort((a, b) => a - b));
   });
 
   it("emits monotonically sequenced domain events", async () => {

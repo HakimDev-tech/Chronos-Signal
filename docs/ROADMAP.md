@@ -112,15 +112,18 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** both language paths are complete and playable without narrative or language-state defects. Live call validation remains in Phase 9.
 
 ## Phase 8 — Reliability
-- [ ] Test concurrent sessions and session isolation.
-- [ ] Test WebSocket disconnect/reconnect behavior.
-- [ ] Test Gemini timeout and failure.
-- [ ] Test duplicate and delayed SMS.
-- [ ] Test timer boundary conditions and race handling.
-- [ ] Measure end-to-end voice latency.
-- [ ] Fix all known critical and high-severity defects.
+- [x] Test concurrent sessions and session isolation, including interleaved input.
+- [x] Test WebSocket disconnect/reconnect behavior; abort stale speech generation without destroying the mission session.
+- [x] Test Gemini timeout and provider failure.
+- [x] Test duplicate and delayed SMS, including concurrent retries and idempotent TwiML replay.
+- [x] Test timer boundary conditions, backward wall-clock adjustment, and serialized input handling.
+- [x] Instrument and test provider-stage latency for Gemini and outbound SMS.
+- [ ] Measure caller-perceived end-to-end voice latency on a deployed real phone call (requires Phase 9 public Twilio/Gemini configuration).
+- [x] Resolve reliability defects found in the automated scenarios.
 
-**Exit criteria:** no known critical defect in documented end-to-end scenarios.
+**Status:** Automated Phase 8 reliability coverage is implemented on branch `feat/phase-8-reliability`. ConversationRelay socket closure now interrupts pending Gemini speech while preserving the authoritative in-memory game session for Twilio reconnect. Tests cover reconnect/resume, Gemini timeout abort, interleaved concurrent sessions, deadline boundaries, SMS duplicate coalescing and delayed delivery. See [Reliability validation](RELIABILITY.md). End-to-end caller-perceived voice latency and carrier/device behavior cannot be honestly certified before public deployment and real-phone testing; these remain explicit Phase 9 release gates.
+
+**Exit criteria:** no known critical defect in the documented automated domain and adapter scenarios. Live telephony and caller-perceived latency validation remain Phase 9 gates.
 
 ## Phase 9 — Deployment
 - [ ] Select hosting based on WebSocket and uptime requirements.
