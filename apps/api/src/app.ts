@@ -86,11 +86,12 @@ export async function buildApp(options: BuildAppOptions = {}) {
     }
   }
 
+  let smsClient: TwilioSmsClient | undefined;
   if (options.sms) {
     if (!options.sms.puzzleClue.trim() || options.sms.puzzleClue.length > 1_600) {
       throw new Error("The configured SMS puzzle clue must contain 1 to 1600 characters.");
     }
-    const client = new TwilioSmsClient(options.sms);
+    smsClient = new TwilioSmsClient(options.sms);
     await registerTwilioSmsRoutes(app, {
       engine: options.sms.engine,
       registry,
@@ -131,7 +132,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
           const startedAt = Date.now();
           telemetry?.publish({ type: "sms_outbound_started", sessionId: input.sessionId });
           try {
-            const sent = await client!.send({ to: binding.playerNumber, body: options.sms!.puzzleClue });
+            const sent = await smsClient!.send({ to: binding.playerNumber, body: options.sms!.puzzleClue });
             telemetry?.publish({
               type: "sms_outbound_sent", sessionId: input.sessionId,
               details: { durationMs: Date.now() - startedAt, providerStatus: sent.status ?? "unknown" }
