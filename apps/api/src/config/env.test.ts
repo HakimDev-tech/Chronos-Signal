@@ -27,7 +27,8 @@ describe("loadEnvironment", () => {
       TWILIO_FROM_NUMBER: "+213555000001",
       TWILIO_PUBLIC_BASE_URL: "https://chronos.example.test",
       TWILIO_WEBSOCKET_URL: "wss://chronos.example.test/twilio/voice/stream",
-      TWILIO_SMS_PUZZLE_CLUE: "schematic"
+      TWILIO_SMS_PUZZLE_CLUE: "schematic",
+      DASHBOARD_ACCESS_TOKEN: "dashboard-secret-with-more-than-32-characters"
     })).toEqual({
       NODE_ENV: "production",
       HOST: "127.0.0.1",
@@ -41,7 +42,8 @@ describe("loadEnvironment", () => {
       TWILIO_FROM_NUMBER: "+213555000001",
       TWILIO_PUBLIC_BASE_URL: "https://chronos.example.test",
       TWILIO_WEBSOCKET_URL: "wss://chronos.example.test/twilio/voice/stream",
-      TWILIO_SMS_PUZZLE_CLUE: "schematic"
+      TWILIO_SMS_PUZZLE_CLUE: "schematic",
+      DASHBOARD_ACCESS_TOKEN: "dashboard-secret-with-more-than-32-characters"
     });
   });
 
@@ -59,6 +61,7 @@ describe("loadEnvironment", () => {
     ["TWILIO_PUBLIC_BASE_URL", "http://chronos.example.test"],
     ["TWILIO_WEBSOCKET_URL", "https://chronos.example.test/stream"],
     ["TWILIO_SMS_PUZZLE_CLUE", " "],
+    ["DASHBOARD_ACCESS_TOKEN", "too-short"],
     ["GEMINI_API_KEY", ""]
   ])("rejects invalid %s value %s", (key, value) => {
     expect(() => loadEnvironment({ [key]: value })).toThrow("Invalid environment configuration");
