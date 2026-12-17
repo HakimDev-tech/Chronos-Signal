@@ -40,7 +40,8 @@ describe("Twilio inbound SMS webhook", () => {
     const app = await buildApp();
     registerTwilioFormParser(app);
     await registerTwilioSmsRoutes(app, {
-      engine, registry, authToken: AUTH_TOKEN, publicBaseUrl: BASE_URL, onSmsResult
+      engine, registry, authToken: AUTH_TOKEN, publicBaseUrl: BASE_URL,
+      ...(onSmsResult ? { onSmsResult } : {})
     });
     apps.push(app);
     return { app, engine, sessionId: session.id };
