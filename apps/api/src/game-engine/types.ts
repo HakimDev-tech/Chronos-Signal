@@ -17,6 +17,8 @@ export type TerminalReason = "timeout" | "disconnected" | "abandoned";
 export interface GameRules {
   /** Exact DTMF sequence. Only DTMF characters 0-9, * and # are allowed. */
   readonly airlockSequence: string;
+  /** Optional language-specific overrides; the default sequence remains the fallback. */
+  readonly airlockSequenceByLanguage?: Partial<Record<Language, string>>;
   /** Exact SMS answer. Comparison is case-insensitive and whitespace-normalized. */
   readonly powerCoreAnswer: string;
   /** Exact navigation decision, e.g. a named route or maneuver. */
