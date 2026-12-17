@@ -64,12 +64,14 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** a real phone call can start a session and deliver normalized player input reliably.
 
 ## Phase 4 — Gemini dialogue
-- [ ] Verify current Gemini API/model availability and streaming behavior.
-- [ ] Implement provider adapter and timeout/error handling.
-- [ ] Implement Elias system prompt and per-session language context.
-- [ ] Define minimal context payload.
-- [ ] Implement narrow, server-validated tool/action interface.
-- [ ] Test consistency, interruption, invalid tool requests, and provider failure.
+- [x] Verify current Gemini API/model availability and streaming behavior against Google's current documentation.
+- [x] Implement provider adapter, bounded streaming, timeout and provider-error handling.
+- [x] Implement Elias system prompt and per-session language context.
+- [x] Define minimal context payload using only authoritative session status and remaining time.
+- [x] Keep Gemini tool-free; route all game actions through deterministic server-side handlers.
+- [x] Test conversation isolation, interruption cancellation, provider failure, and non-authoritative model behavior.
+
+**Status:** Adapter implementation prepared in `feat/phase-4-gemini-dialogue`. It uses the Gemini Interactions API with `gemini-4-hydrogen`, streaming text deltas, `store: false`, bounded in-memory history, and a 7-second default timeout. The model has no tools and cannot mutate the Game Engine. Unit tests use mocked SSE responses; real Gemini credentials and a live phone call have not been tested. Awaiting CI validation and merge.
 
 **Exit criteria:** Elias is conversational and immersive without having authority over game state.
 
