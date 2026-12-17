@@ -192,7 +192,7 @@ export class GeminiDialogue {
           pending = sentence[2];
         } else if (pending.length >= 120) {
           const boundary = pending.lastIndexOf(" ", 90);
-          const cut = boundary >= 45 ? boundary + 1 : 90;
+          const cut = Math.min(boundary >= 45 ? boundary + 1 : 90, pending.length - 1);
           sendText(pending.slice(0, cut), false);
           pending = pending.slice(cut);
         }
