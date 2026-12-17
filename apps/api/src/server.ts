@@ -1,3 +1,4 @@
+import type { FastifyInstance } from "fastify";
 import { buildApp } from "./app.js";
 import { resolveMissionIntegrationConfig } from "./config/integrations.js";
 import { loadEnvironment } from "./config/env.js";
@@ -26,9 +27,9 @@ async function startServer(): Promise<void> {
       ],
       censor: "[REDACTED]"
     }
-  } as const;
+  };
 
-  let app;
+  let app: FastifyInstance;
   if (!integration) {
     app = await buildApp({ logger });
   } else {
