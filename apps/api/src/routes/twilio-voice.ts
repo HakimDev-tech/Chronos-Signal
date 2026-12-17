@@ -13,6 +13,7 @@ export interface TwilioVoiceOptions {
   readonly onPrompt?: (input: { sessionId: string; callSid: string; text: string; language: string | undefined; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
   readonly onInterrupt?: (input: { sessionId: string; callSid: string; utterance: string | undefined; durationMs: number | undefined }) => void | Promise<void>;
   readonly onLanguageSelected?: (input: { sessionId: string; callSid: string; language: "en" | "fr"; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
+  readonly onDtmfInput?: (input: { sessionId: string; callSid: string; digit: string; language: "en" | "fr"; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
   readonly onSessionConnected?: (input: { sessionId: string; callSid: string }) => void | Promise<void>;
   readonly onSessionEnded?: (input: { sessionId: string; callSid: string }) => void | Promise<void>;
   readonly onPuzzleOneSolved?: (input: { sessionId: string; callSid: string; language: "en" | "fr"; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
@@ -163,6 +164,19 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
               await options.onPuzzleOneSolved?.({
                 sessionId: active.sessionId, callSid: active.callSid,
                 language: result.session.language, sendText
+              });
+            } else if (
+              result.accepted &&
+              result.session?.status === "puzzle_1" &&
+              result.session.language &&
+              result.session.progress.airlockInput.length === 0
+            ) {
+              await options.onDtmfInput?.({
+                sessionId: active.sessionId,
+                callSid: active.callSid,
+                digit: message.digit,
+                language: result.session.language,
+                sendText
               });
             }
           }
