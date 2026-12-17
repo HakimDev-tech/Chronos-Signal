@@ -154,6 +154,19 @@ describe("GameEngine", () => {
     expect(result.session?.terminalReason).toBe("timeout");
   });
 
+  it("re-arms timeout delivery if the wall clock moves backwards", async () => {
+    const id = await activeSession();
+    vi.setSystemTime(new Date(Date.now() - 10_000));
+
+    await vi.advanceTimersByTimeAsync(MISSION_DURATION_MS);
+    expect((await engine.getSession(id))?.status).toBe("puzzle_1");
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    const session = await engine.getSession(id);
+    expect(session?.status).toBe("lost");
+    expect(session?.terminalReason).toBe("timeout");
+  });
+
   it("ends an active mission on disconnect", async () => {
     const id = await activeSession();
     const result = await engine.disconnect(id);
