@@ -6,6 +6,7 @@ export interface GeminiDialogueOptions {
   readonly timeoutMs?: number;
   readonly maxHistoryTurns?: number;
   readonly fetcher?: typeof fetch;
+  readonly onTelemetry?: (input: { type: string; sessionId: string; details: Readonly<Record<string, string | number | boolean>>; occurredAt: number }) => void;
 }
 
 export interface DialogueContext {
@@ -71,6 +72,7 @@ export class GeminiDialogue {
   private readonly timeoutMs: number;
   private readonly maxHistoryTurns: number;
   private readonly fetcher: typeof fetch;
+  private readonly onTelemetry: GeminiDialogueOptions["onTelemetry"];
   private readonly sessions = new Map<string, SessionConversation>();
 
   constructor(options: GeminiDialogueOptions) {
@@ -80,6 +82,7 @@ export class GeminiDialogue {
     this.timeoutMs = options.timeoutMs ?? 7_000;
     this.maxHistoryTurns = options.maxHistoryTurns ?? 6;
     this.fetcher = options.fetcher ?? fetch;
+    this.onTelemetry = options.onTelemetry;
     if (!Number.isInteger(this.timeoutMs) || this.timeoutMs < 500 || this.timeoutMs > 30_000) {
       throw new Error("Gemini timeout must be between 500 and 30000 milliseconds.");
     }
@@ -133,6 +136,15 @@ export class GeminiDialogue {
     this.sessions.delete(sessionId);
   }
 
+  private emitTelemetry(
+    type: string,
+    sessionId: string,
+    details: Readonly<Record<string, string | number | boolean>>,
+    occurredAt: number
+  ): void {
+    try { this.onTelemetry?.({ type, sessionId, details, occurredAt }); } catch { /* Telemetry must not affect voice generation. */ }
+  }
+
   private async generate(
     sessionId: string,
     session: SessionConversation,
@@ -146,6 +158,8 @@ export class GeminiDialogue {
     const controller = new AbortController();
     session.controller = controller;
     const generation = ++session.generation;
+    const startedAt = Date.now();
+    this.emitTelemetry("ai_request_started", sessionId, { inputLength: playerText.length }, startedAt);
     const timeout = setTimeout(() => controller.abort(new Error("Gemini request timed out.")), this.timeoutMs);
     const input = buildInput(session.turns, playerText);
     let fullText = "";
@@ -207,14 +221,22 @@ export class GeminiDialogue {
         if (result.done) break;
       }
       if (buffer.trim()) consumeEvent(buffer);
-      if (controller.signal.aborted || generation !== session.generation) return;
+      if (controller.signal.aborted || generation !== session.generation) {
+        this.emitTelemetry("ai_request_interrupted", sessionId, { durationMs: Date.now() - startedAt }, Date.now());
+        return;
+      }
       const finalText = fullText.trim();
       if (!finalText) throw new Error("Gemini returned no speech text.");
       sendText(pending || finalText, true);
       session.turns.push({ role: "player", text: playerText }, { role: "elias", text: finalText });
       session.turns = session.turns.slice(-this.maxHistoryTurns * 2);
+      this.emitTelemetry("ai_request_completed", sessionId, { durationMs: Date.now() - startedAt, outputLength: finalText.length }, Date.now());
     } catch (error) {
-      if (session.interrupted || generation !== session.generation) return;
+      if (session.interrupted || generation !== session.generation) {
+        this.emitTelemetry("ai_request_interrupted", sessionId, { durationMs: Date.now() - startedAt }, Date.now());
+        return;
+      }
+      this.emitTelemetry("ai_request_failed", sessionId, { durationMs: Date.now() - startedAt }, Date.now());
       throw error;
     } finally {
       clearTimeout(timeout);

@@ -59,6 +59,7 @@ describe("loadEnvironment", () => {
     ["TWILIO_PUBLIC_BASE_URL", "http://chronos.example.test"],
     ["TWILIO_WEBSOCKET_URL", "https://chronos.example.test/stream"],
     ["TWILIO_SMS_PUZZLE_CLUE", " "],
+    ["DASHBOARD_ACCESS_TOKEN", "short"],
     ["GEMINI_API_KEY", ""]
   ])("rejects invalid %s value %s", (key, value) => {
     expect(() => loadEnvironment({ [key]: value })).toThrow("Invalid environment configuration");

@@ -40,14 +40,17 @@ The adapter remains opt-in until the final production puzzle rules and Twilio cr
 
 ```ts
 const engine = new GameEngine({ rules: productionGameRules });
+const telemetry = new DashboardTelemetryHub(engine);
 const dialogue = new GeminiDialogue({
   apiKey: environment.GEMINI_API_KEY!,
   model: environment.GEMINI_MODEL,
-  timeoutMs: environment.GEMINI_TIMEOUT_MS
+  timeoutMs: environment.GEMINI_TIMEOUT_MS,
+  onTelemetry: telemetry.publish.bind(telemetry)
 });
 const dialogueHandlers = createGeminiVoiceHandlers({ engine, dialogue });
 
 const app = await buildApp({
+  dashboard: { engine, accessToken: environment.DASHBOARD_ACCESS_TOKEN!, telemetry },
   voice: {
     engine,
     authToken: environment.TWILIO_AUTH_TOKEN,

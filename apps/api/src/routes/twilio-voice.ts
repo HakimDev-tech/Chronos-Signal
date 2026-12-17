@@ -13,6 +13,7 @@ export interface TwilioVoiceOptions {
   readonly onPrompt?: (input: { sessionId: string; callSid: string; text: string; language: string | undefined; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
   readonly onInterrupt?: (input: { sessionId: string; callSid: string; utterance: string | undefined; durationMs: number | undefined }) => void | Promise<void>;
   readonly onLanguageSelected?: (input: { sessionId: string; callSid: string; language: "en" | "fr"; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
+  readonly onSessionConnected?: (input: { sessionId: string; callSid: string }) => void | Promise<void>;
   readonly onSessionEnded?: (input: { sessionId: string; callSid: string }) => void | Promise<void>;
   readonly onPuzzleOneSolved?: (input: { sessionId: string; callSid: string; language: "en" | "fr"; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
 }
@@ -134,9 +135,11 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
             socket.close(1008, "Unknown or mismatched game session");
             return;
           }
+          const firstSetup = !initialized;
           active = { sessionId: message.sessionId, callSid: message.callSid };
           activeCalls.set(message.callSid, active);
           initialized = true;
+          if (firstSetup) await options.onSessionConnected?.(active);
           return;
         }
         if (!initialized || !active) { socket.close(1008, "Setup message required"); return; }

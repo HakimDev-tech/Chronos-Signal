@@ -52,6 +52,7 @@ export class GameEngine {
   private readonly rules: GameRules;
   private readonly onEvent: ((event: GameEvent) => void) | undefined;
   private readonly onEventError: ((error: unknown, event: GameEvent) => void) | undefined;
+  private readonly eventListeners = new Set<(event: GameEvent) => void>();
 
   constructor(options: GameEngineOptions) {
     const { rules } = options;
@@ -205,6 +206,11 @@ export class GameEngine {
     return this.read(sessionId, (session) => this.snapshot(session));
   }
 
+  subscribe(listener: (event: GameEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => { this.eventListeners.delete(listener); };
+  }
+
   async listSessions(): Promise<readonly GameSessionSnapshot[]> {
     const ids = [...this.sessions.keys()];
     const snapshots = await Promise.all(ids.map((id) => this.getSession(id)));
@@ -214,6 +220,7 @@ export class GameEngine {
   dispose(): void {
     for (const session of this.sessions.values()) this.clearDeadline(session);
     this.sessions.clear();
+    this.eventListeners.clear();
   }
 
   private async command(
@@ -322,10 +329,14 @@ export class GameEngine {
       data: Object.freeze({ ...data })
     });
     session.events.push(event);
-    try {
-      this.onEvent?.(event);
-    } catch (error) {
-      this.onEventError?.(error, event);
+    const observers = [...this.eventListeners];
+    if (this.onEvent) observers.unshift(this.onEvent);
+    for (const observer of observers) {
+      try {
+        observer(event);
+      } catch (error) {
+        try { this.onEventError?.(error, event); } catch { /* Observability must not alter game state. */ }
+      }
     }
   }
 

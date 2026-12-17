@@ -17,7 +17,8 @@ describe("GeminiDialogue", () => {
         { delta: { type: "text", text: "Copy that. " } },
         { delta: { type: "text", text: "What do you see?" } }
       ]));
-    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
+    const telemetry = vi.fn();
+    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher, onTelemetry: telemetry });
     const sendText = vi.fn();
 
     await dialogue.beginSession({
@@ -40,6 +41,7 @@ describe("GeminiDialogue", () => {
     expect(secondRequest.input).toContain("OPERATOR: I can see the airlock panel.");
     expect(sendText).toHaveBeenCalledWith("Elias here. ", false);
     expect(sendText).toHaveBeenLastCalledWith("What do you see?", true);
+    expect(telemetry.mock.calls.map(([event]) => event.type)).toContain("ai_request_completed");
   });
 
   it("uses French instructions and does not share history across sessions", async () => {

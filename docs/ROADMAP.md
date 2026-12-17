@@ -88,13 +88,15 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** SMS puzzle transport is integrated and deterministic under normal, duplicate, delayed, invalid, and out-of-session scenarios. Live carrier delivery is verified during Phase 9 deployment.
 
 ## Phase 6 — Dashboard telemetry
-- [ ] Define telemetry event contract.
-- [ ] Implement authenticated dashboard WebSocket.
-- [ ] Build mission/session overview.
-- [ ] Display authoritative oxygen time and puzzle state.
-- [ ] Display DTMF/SMS/AI/connection events.
-- [ ] Display latency and error metrics.
-- [ ] Implement loading, disconnected, empty, and error states.
+- [x] Define shared telemetry event and WebSocket message contracts.
+- [x] Implement authenticated dashboard WebSocket with one-time, short-lived tickets.
+- [x] Build mission/session overview.
+- [x] Display backend-authoritative oxygen time and puzzle state.
+- [x] Display DTMF/SMS/AI/connection events without transcripts or phone numbers.
+- [x] Display AI latency and provider failure metrics.
+- [x] Implement loading, disconnected, empty, and error states; do not inject mock data.
+
+**Status:** Implementation prepared in feat/phase-6-dashboard-telemetry. GameEngine now exposes isolated event subscriptions; DashboardTelemetryHub streams snapshots, events, and one-second authoritative heartbeats. Dashboard access uses a 32-character shared secret to mint single-use 30-second WebSocket tickets, with rate limiting. The React UI is read-only and reconnects with bounded backoff. Automated tests cover event subscription, PII filtering, bounded event history, heartbeats, ticket expiry/single-use, bearer authentication, and rate limiting. A same-origin browser/WebSocket session and production deployment remain unverified. Awaiting CI validation and merge.
 
 **Exit criteria:** dashboard shows real backend state and events, with no production mock data.
 
