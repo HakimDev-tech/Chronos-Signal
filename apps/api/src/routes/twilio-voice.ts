@@ -79,8 +79,9 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       socket.send(JSON.stringify(message));
     };
 
-    socket.on("message", (data) => {
-      const message = parseRelayMessage(data.toString());
+    socket.on("message", (data: Buffer | ArrayBuffer | Buffer[]) => {
+      const raw = Array.isArray(data) ? Buffer.concat(data).toString("utf8") : Buffer.isBuffer(data) ? data.toString("utf8") : Buffer.from(data).toString("utf8");
+      const message = parseRelayMessage(raw);
       if (!message) { socket.close(1007, "Malformed ConversationRelay message"); return; }
 
       void (async () => {
