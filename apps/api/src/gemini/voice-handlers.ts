@@ -1,11 +1,12 @@
 import type { GameEngine } from "../game-engine/index.js";
 import type { Language } from "../game-engine/types.js";
 import type { TwilioVoiceOptions } from "../routes/twilio-voice.js";
-import { GeminiDialogue, type DialogueContext } from "./dialogue.js";
+import { createMissionDialogueContext, MISSION_CONTENT } from "../mission/content.js";
+import { GeminiDialogue } from "./dialogue.js";
 
 function fallback(language: Language): string {
   return language === "fr"
-    ? "Je suis toujours là. La liaison est instable, mais nous devons continuer. Dis-moi ce que tu vois."
+    ? "Je suis toujours la. La liaison est instable, mais nous devons continuer. Dis-moi ce que tu vois."
     : "I'm still here. The connection is unstable, but we need to keep moving. Tell me what you can see.";
 }
 
@@ -17,9 +18,15 @@ export function createGeminiVoiceHandlers(input: {
     onLanguageSelected: async ({ sessionId, language, sendText }) => {
       const snapshot = await input.engine.getSession(sessionId);
       if (!snapshot || snapshot.status !== "briefing") return;
-      const context: DialogueContext = { status: snapshot.status, remainingMs: snapshot.remainingMs };
+      const context = createMissionDialogueContext(language, snapshot.status, snapshot.remainingMs);
       try {
-        await input.dialogue.beginSession({ sessionId, language, context, sendText });
+        await input.dialogue.beginSession({
+          sessionId,
+          language,
+          context,
+          openingPrompt: MISSION_CONTENT[language].openingPrompt,
+          sendText
+        });
       } catch {
         sendText(fallback(language), true);
       }
@@ -30,18 +37,38 @@ export function createGeminiVoiceHandlers(input: {
       let snapshot = await input.engine.getSession(sessionId);
       if (!snapshot || !snapshot.language) return;
       const language = snapshot.language;
-      let navigationAccepted = false;
+
+      if (snapshot.status === "lost") {
+        const line = snapshot.terminalReason === "disconnected"
+          ? MISSION_CONTENT[language].disconnectedMessage
+          : MISSION_CONTENT[language].timeoutMessage;
+        sendText(line, true);
+        return;
+      }
+      if (snapshot.status === "closed") {
+        sendText(MISSION_CONTENT[language].disconnectedMessage, true);
+        return;
+      }
+
+      let lastValidation: "none" | "incorrect" | "accepted" = "none";
       if (snapshot.status === "puzzle_3") {
         const result = await input.engine.submitNavigation(sessionId, text);
         if (result.session) snapshot = result.session;
-        navigationAccepted = result.accepted && snapshot.status === "won";
+        lastValidation = result.accepted ? "accepted" : "incorrect";
       }
-      if (!["puzzle_1", "puzzle_2", "puzzle_3"].includes(snapshot.status) && !navigationAccepted) return;
+
+      if (![ "puzzle_1", "puzzle_2", "puzzle_3", "won" ].includes(snapshot.status)) return;
+      const context = createMissionDialogueContext(
+        language,
+        snapshot.status,
+        snapshot.remainingMs,
+        lastValidation
+      );
       try {
         await input.dialogue.respond({
           sessionId,
           language,
-          context: { status: snapshot.status, remainingMs: snapshot.remainingMs },
+          context,
           playerText: text,
           sendText
         });
