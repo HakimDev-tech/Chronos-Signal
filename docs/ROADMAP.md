@@ -59,7 +59,7 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [x] Add protocol, signature, TwiML and webhook tests.
 - [ ] Configure public Twilio URLs/credentials and verify with a real phone call.
 
-**Status:** Adapter implementation and automated contract tests are in place on branch `feat/phase-3-twilio-voice`. Real-call validation remains open and requires a configured Twilio number, ConversationRelay entitlement, public HTTPS/WSS deployment, and credentials. Production puzzle rules remain injected; the adapter does not use fixture answers.
+**Status:** Adapter implementation merged in [PR #8](https://github.com/HakimDev-tech/Chronos-Signal/pull/8). Post-merge CI run [50116318514](https://github.com/HakimDev-tech/Chronos-Signal/actions/runs/50116318514) passed clean installation, typecheck, tests, and production builds on Node.js 22 and 24. Real-call validation remains open and requires a configured Twilio number, ConversationRelay entitlement, public HTTPS/WSS deployment, and credentials. Production puzzle rules remain injected; the adapter does not use fixture answers.
 
 **Exit criteria:** a real phone call can start a session and deliver normalized player input reliably.
 
