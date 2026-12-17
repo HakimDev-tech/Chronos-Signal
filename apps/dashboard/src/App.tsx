@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { DashboardServerMessage, DashboardSession, DashboardTelemetryEvent } from "../../../packages/contracts/src/index.js";
+import type { DashboardServerMessage, DashboardSession, DashboardTelemetryEvent } from "../../../packages/contracts/src/index";
 
 type ConnectionState = "disconnected" | "authenticating" | "connecting" | "connected";
 
