@@ -60,12 +60,18 @@ export class GameEngine {
       !rules.airlockSequence ||
       !/^[0-9*#]+$/.test(rules.airlockSequence) ||
       !rules.powerCoreAnswer.trim() ||
-      !rules.navigationAnswer.trim()
+      !rules.navigationAnswer.trim() ||
+      Object.values(rules.airlockSequenceByLanguage ?? {}).some((sequence) => !sequence || !/^[0-9*#]+$/.test(sequence))
     ) {
       throw new Error("Game rules must define a valid DTMF sequence and non-empty answers.");
     }
 
-    this.rules = Object.freeze({ ...rules });
+    this.rules = Object.freeze({
+      ...rules,
+      ...(rules.airlockSequenceByLanguage
+        ? { airlockSequenceByLanguage: Object.freeze({ ...rules.airlockSequenceByLanguage }) }
+        : {})
+    });
     this.now = options.now ?? Date.now;
     this.createId = options.createId ?? randomUUID;
     this.onEvent = options.onEvent;
@@ -125,10 +131,13 @@ export class GameEngine {
       if (session.status !== "puzzle_1") return this.rejectForState(session);
       if (!isDtmfCharacter(key)) return this.reject(session, "invalid_input");
 
-      session.airlockInput = nextDtmfProgress(session.airlockInput, key, this.rules.airlockSequence);
+      const expectedSequence = session.language
+        ? this.rules.airlockSequenceByLanguage?.[session.language] ?? this.rules.airlockSequence
+        : this.rules.airlockSequence;
+      session.airlockInput = nextDtmfProgress(session.airlockInput, key, expectedSequence);
       this.record(session, "dtmf_received", { key });
 
-      if (session.airlockInput === this.rules.airlockSequence) {
+      if (session.airlockInput === expectedSequence) {
         this.record(session, "puzzle_solved", { puzzle: 1 });
         session.airlockInput = "";
         session.status = "puzzle_2";
