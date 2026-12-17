@@ -51,6 +51,8 @@ describe("Twilio ConversationRelay adapter", () => {
     expect(xml).toContain('applicationReconnect="true"');
     expect(xml).toContain('dtmfDetection="true"');
     expect(xml).toContain('interruptible="any"');
+    expect(xml).toContain('code="fr-FR"');
+    expect(xml).toContain('voice="a5n9pJUnAhX4fn7lx3uo"');
     expect(xml).toContain('name="sessionId" value="session&lt;&amp;1"');
     expect(xml).toContain("source=voice&amp;x=1");
   });
