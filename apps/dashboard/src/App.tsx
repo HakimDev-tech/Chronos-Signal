@@ -153,6 +153,7 @@ export default function App() {
   const averageLatency = latencies.length
     ? Math.round(latencies.reduce((total, value) => total + value, 0) / latencies.length)
     : null;
+  const providerFailures = events.filter((event) => event.type.endsWith("_failed")).length;
 
   return (
     <main className="dashboard-shell">
@@ -225,6 +226,11 @@ export default function App() {
               <span className="metric-label">EVENT BUFFER</span>
               <strong>{events.length.toString().padStart(2, "0")}</strong>
               <span className="metric-foot">Most recent telemetry events</span>
+            </article>
+            <article className="metric-card">
+              <span className="metric-label">PROVIDER FAILURES</span>
+              <strong>{events.length ? providerFailures.toString().padStart(2, "0") : "—"}</strong>
+              <span className="metric-foot">Gemini and Twilio failures in buffer</span>
             </article>
           </section>
 
