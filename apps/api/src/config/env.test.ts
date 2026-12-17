@@ -8,7 +8,6 @@ describe("loadEnvironment", () => {
       HOST: "0.0.0.0",
       PORT: 3000,
       LOG_LEVEL: "info",
-      GEMINI_API_KEY: undefined,
       GEMINI_MODEL: "gemini-4-hydrogen",
       GEMINI_TIMEOUT_MS: 7_000
     });
