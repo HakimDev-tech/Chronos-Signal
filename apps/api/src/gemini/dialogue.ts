@@ -6,7 +6,7 @@ export interface GeminiDialogueOptions {
   readonly timeoutMs?: number;
   readonly maxHistoryTurns?: number;
   readonly fetcher?: typeof fetch;
-  readonly onTelemetry?: (input: { type: string; sessionId: string; details: Readonly<Record<string, string | number | boolean>> }) => void;
+  readonly onTelemetry?: (input: { type: string; sessionId: string; details: Readonly<Record<string, string | number | boolean>>; occurredAt: number }) => void;
 }
 
 export interface DialogueContext {
@@ -140,7 +140,7 @@ export class GeminiDialogue {
     details: Readonly<Record<string, string | number | boolean>>,
     occurredAt: number
   ): void {
-    try { this.onTelemetry?.({ type, sessionId, details }); } catch { /* Telemetry must not affect voice generation. */ }
+    try { this.onTelemetry?.({ type, sessionId, details, occurredAt }); } catch { /* Telemetry must not affect voice generation. */ }
   }
 
   private async generate(
