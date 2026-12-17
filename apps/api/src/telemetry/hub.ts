@@ -51,7 +51,7 @@ function toDashboardSession(snapshot: GameSessionSnapshot): DashboardSession {
 function safeDetails(details: Readonly<Record<string, string | number | boolean>>): Readonly<Record<string, string | number | boolean>> {
   const safe: Record<string, string | number | boolean> = {};
   for (const [key, value] of Object.entries(details)) {
-    if (/phone|body|token|secret|transcript|callSid|messageSid|number/i.test(key)) continue;
+    if (/phone|body(?!length)|token|secret|transcript|callSid|messageSid|number/i.test(key)) continue;
     if (typeof value === "string") {
       safe[key] = value
         .replace(/\+[1-9]\d{7,14}/g, "[redacted]")
