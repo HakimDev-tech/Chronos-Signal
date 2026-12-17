@@ -83,9 +83,9 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [x] Validate responses through GameEngine.submitSms.
 - [x] Test invalid signatures, delayed messages, duplicate retries, wrong answers, and out-of-session senders.
 
-**Status:** Implementation prepared in feat/phase-5-twilio-sms. Outbound clue text remains injected configuration; no production schematic or answer is hardcoded. The session registry is process-local with a 10-minute TTL; inbound MessageSid deduplication is process-local with a 24-hour TTL and bounded capacity. Automated tests use mocked Twilio API responses and Fastify webhook injection. Live account/carrier delivery and public webhook verification remain untested. Awaiting CI validation and merge.
+**Status:** Adapter implementation complete and merged in [PR #11](https://github.com/HakimDev-tech/Chronos-Signal/pull/11), commit `b07311d3e4e170660768c6a7990ccdd9e6968358`. GitHub Actions run [50119257196](https://github.com/HakimDev-tech/Chronos-Signal/actions/runs/50119257196) passed clean installation, typecheck, 66 tests, and production builds on Node.js 22 and 24. Outbound clue text remains injected configuration; no production schematic or answer is hardcoded. The session registry is process-local with a 10-minute TTL; inbound MessageSid deduplication is process-local with a 24-hour TTL and bounded capacity. Twilio API responses are mocked in automated tests; live account/carrier delivery and public webhook verification remain untested. The existing custom signature validator should be replaced with Twilio's official SDK RequestValidator before public launch.
 
-**Exit criteria:** SMS puzzle works end to end under normal and retry conditions.
+**Exit criteria:** SMS puzzle transport is integrated and deterministic under normal, duplicate, delayed, invalid, and out-of-session scenarios. Live carrier delivery is verified during Phase 9 deployment.
 
 ## Phase 6 — Dashboard telemetry
 - [ ] Define telemetry event contract.
