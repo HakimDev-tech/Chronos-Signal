@@ -105,7 +105,10 @@ export async function buildApp(options: BuildAppOptions = {}) {
         registry,
         authToken: options.sms.authToken,
         publicBaseUrl: options.sms.publicBaseUrl,
-        ...(telemetry ? { onTelemetry: telemetry.publish.bind(telemetry) } : {})
+        ...(telemetry ? { onTelemetry: telemetry.publish.bind(telemetry) } : {}),
+        onSmsResult: ({ language, accepted }) => accepted
+          ? MISSION_CONTENT[language].smsAccepted
+          : MISSION_CONTENT[language].smsRejected
       });
     }
 
