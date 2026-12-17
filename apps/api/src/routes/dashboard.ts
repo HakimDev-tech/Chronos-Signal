@@ -77,6 +77,14 @@ export async function registerDashboardRoutes(app: FastifyInstance, options: Das
 
   app.post("/dashboard/session", async (request, reply) => {
     const now = Date.now();
+    for (const [key, value] of attempts) {
+      if (now - value.windowStartedAt >= 60_000) attempts.delete(key);
+    }
+    while (attempts.size > 10_000) {
+      const oldest = attempts.keys().next().value;
+      if (oldest === undefined) break;
+      attempts.delete(oldest);
+    }
     const ip = request.ip;
     const rate = attempts.get(ip);
     if (!rate || now - rate.windowStartedAt >= 60_000) {
