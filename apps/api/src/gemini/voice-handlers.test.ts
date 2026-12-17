@@ -29,7 +29,7 @@ describe("Gemini voice handlers", () => {
       const snapshot = await engine.getSession("voice-session");
       expect(snapshot?.status).toBe("puzzle_1");
       expect(snapshot?.remainingMs).toBeGreaterThan(0);
-      expect(sendText).toHaveBeenLastCalledWith("I'm Elias. The station is losing power.", true);
+      expect(sendText).toHaveBeenLastCalledWith("The station is losing power.", true);
     } finally {
       engine.dispose();
     }
