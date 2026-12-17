@@ -50,13 +50,16 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 **Exit criteria:** full game can be played through deterministic tests without Twilio or Gemini.
 
 ## Phase 3 — Twilio Voice
-- [ ] Verify current ConversationRelay requirements and supported events.
-- [ ] Configure Twilio voice webhook and public WSS endpoint.
-- [ ] Implement provider adapter and event normalization.
-- [ ] Implement call/session correlation and cleanup.
-- [ ] Implement language selection and DTMF input.
-- [ ] Implement barge-in and interruption handling.
-- [ ] Test using real Twilio calls.
+- [x] Verify current ConversationRelay requirements and supported events against Twilio's current documentation.
+- [x] Implement signed Twilio voice webhook and generated ConversationRelay TwiML.
+- [x] Implement signed WSS handshake and provider event normalization.
+- [x] Implement internal session correlation through setup customParameters and signed Connect completion callback.
+- [x] Implement English/French DTMF language selection and route puzzle DTMF to the Game Engine.
+- [x] Surface final speech prompts and interruption events through adapter callbacks.
+- [x] Add protocol, signature, TwiML and webhook tests.
+- [ ] Configure public Twilio URLs/credentials and verify with a real phone call.
+
+**Status:** Adapter implementation and automated contract tests are in place on branch `feat/phase-3-twilio-voice`. Real-call validation remains open and requires a configured Twilio number, ConversationRelay entitlement, public HTTPS/WSS deployment, and credentials. Production puzzle rules remain injected; the adapter does not use fixture answers.
 
 **Exit criteria:** a real phone call can start a session and deliver normalized player input reliably.
 
