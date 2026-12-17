@@ -5,6 +5,8 @@ export interface GeminiDialogueOptions {
   readonly model?: string;
   readonly timeoutMs?: number;
   readonly maxHistoryTurns?: number;
+  readonly maxSessions?: number;
+  readonly sessionIdleTtlMs?: number;
   readonly fetcher?: typeof fetch;
   readonly onTelemetry?: (input: { type: string; sessionId: string; details: Readonly<Record<string, string | number | boolean>>; occurredAt: number }) => void;
 }
@@ -30,6 +32,7 @@ interface SessionConversation {
   controller: AbortController | null;
   generation: number;
   interrupted: boolean;
+  lastActivityAt: number;
 }
 
 const API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse";
@@ -81,6 +84,8 @@ export class GeminiDialogue {
   private readonly model: string;
   private readonly timeoutMs: number;
   private readonly maxHistoryTurns: number;
+  private readonly maxSessions: number;
+  private readonly sessionIdleTtlMs: number;
   private readonly fetcher: typeof fetch;
   private readonly onTelemetry: GeminiDialogueOptions["onTelemetry"];
   private readonly sessions = new Map<string, SessionConversation>();
@@ -91,6 +96,8 @@ export class GeminiDialogue {
     this.model = options.model ?? "gemini-4-hydrogen";
     this.timeoutMs = options.timeoutMs ?? 7_000;
     this.maxHistoryTurns = options.maxHistoryTurns ?? 6;
+    this.maxSessions = options.maxSessions ?? 5_000;
+    this.sessionIdleTtlMs = options.sessionIdleTtlMs ?? 30 * 60_000;
     this.fetcher = options.fetcher ?? fetch;
     this.onTelemetry = options.onTelemetry;
     if (!Number.isInteger(this.timeoutMs) || this.timeoutMs < 500 || this.timeoutMs > 30_000) {
@@ -98,6 +105,12 @@ export class GeminiDialogue {
     }
     if (!Number.isInteger(this.maxHistoryTurns) || this.maxHistoryTurns < 1 || this.maxHistoryTurns > 12) {
       throw new Error("Gemini history must retain between 1 and 12 turns.");
+    }
+    if (!Number.isInteger(this.maxSessions) || this.maxSessions < 1 || this.maxSessions > 100_000) {
+      throw new Error("Gemini session capacity must be between 1 and 100000.");
+    }
+    if (!Number.isInteger(this.sessionIdleTtlMs) || this.sessionIdleTtlMs < 60_000 || this.sessionIdleTtlMs > 24 * 60 * 60_000) {
+      throw new Error("Gemini session idle retention must be between one minute and 24 hours.");
     }
   }
 
@@ -108,8 +121,14 @@ export class GeminiDialogue {
     readonly sendText: SendSpeech;
     readonly openingPrompt?: string;
   }): Promise<void> {
+    this.pruneSessions();
     this.endSession(input.sessionId);
-    const session: SessionConversation = { turns: [], controller: null, generation: 0, interrupted: false };
+    if (this.sessions.size >= this.maxSessions) {
+      throw new Error("Maximum Gemini dialogue session capacity reached.");
+    }
+    const session: SessionConversation = {
+      turns: [], controller: null, generation: 0, interrupted: false, lastActivityAt: Date.now()
+    };
     this.sessions.set(input.sessionId, session);
     const opening = input.openingPrompt?.trim() || (input.language === "fr"
       ? "Commence le briefing de mission. Présente-toi brièvement, décris l'urgence à bord et demande à l'opérateur de te guider. Ne révèle aucune solution."
@@ -125,6 +144,7 @@ export class GeminiDialogue {
     readonly sendText: SendSpeech;
   }): Promise<void> {
     if (!input.playerText.trim() || input.playerText.length > 1_000) return;
+    this.pruneSessions();
     const session = this.sessions.get(input.sessionId);
     if (!session) throw new Error("Gemini dialogue session is not initialized.");
     await this.generate(input.sessionId, session, input.language, input.context, input.playerText.trim(), input.sendText);
@@ -133,10 +153,19 @@ export class GeminiDialogue {
   interrupt(sessionId: string): void {
     const session = this.sessions.get(sessionId);
     if (!session) return;
+    session.lastActivityAt = Date.now();
     session.generation += 1;
     session.interrupted = true;
     session.controller?.abort(new Error("Speech interrupted by caller."));
     session.controller = null;
+  }
+
+  dispose(): void {
+    for (const session of this.sessions.values()) {
+      session.generation += 1;
+      session.controller?.abort(new Error("Gemini dialogue disposed."));
+    }
+    this.sessions.clear();
   }
 
   endSession(sessionId: string): void {
@@ -145,6 +174,16 @@ export class GeminiDialogue {
     session.generation += 1;
     session.controller?.abort(new Error("Call ended."));
     this.sessions.delete(sessionId);
+  }
+
+  private pruneSessions(): void {
+    const now = Date.now();
+    for (const [sessionId, session] of this.sessions) {
+      if (!session.controller && now - session.lastActivityAt >= this.sessionIdleTtlMs) {
+        session.generation += 1;
+        this.sessions.delete(sessionId);
+      }
+    }
   }
 
   private emitTelemetry(
@@ -166,6 +205,7 @@ export class GeminiDialogue {
   ): Promise<void> {
     session.controller?.abort(new Error("Superseded by a newer turn."));
     session.interrupted = false;
+    session.lastActivityAt = Date.now();
     const controller = new AbortController();
     session.controller = controller;
     const generation = ++session.generation;
@@ -241,6 +281,7 @@ export class GeminiDialogue {
       sendText(pending || finalText, true);
       session.turns.push({ role: "player", text: playerText }, { role: "elias", text: finalText });
       session.turns = session.turns.slice(-this.maxHistoryTurns * 2);
+      session.lastActivityAt = Date.now();
       this.emitTelemetry("ai_request_completed", sessionId, { durationMs: Date.now() - startedAt, outputLength: finalText.length }, Date.now());
     } catch (error) {
       if (session.interrupted || generation !== session.generation) {
