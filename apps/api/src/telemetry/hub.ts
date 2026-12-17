@@ -92,6 +92,10 @@ export class DashboardTelemetryHub {
     return event;
   }
 
+  isFor(engine: GameEngine): boolean {
+    return this.engine === engine && !this.closed;
+  }
+
   subscribe(listener: Listener): () => void {
     if (this.closed) throw new Error("Telemetry hub is closed.");
     this.listeners.add(listener);
