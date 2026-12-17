@@ -79,7 +79,8 @@ export function createConversationRelayTwiML(input: {
   const escapeXml = (value: string): string => value
     .replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;").replaceAll("'", "&apos;");
-  const greeting = input.welcomeGreeting ? ' welcomeGreeting="' + escapeXml(input.welcomeGreeting) + '"' : "";
+  const greetingText = input.welcomeGreeting ?? "Welcome to Chronos Signal. For English, press 1. For French, press 2.";
+  const greeting = ' welcomeGreeting="' + escapeXml(greetingText) + '" welcomeGreetingInterruptible="dtmf"';
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<Response>\n  <Connect action="' + escapeXml(input.completionUrl) + '">\n' +
     '    <ConversationRelay url="' + escapeXml(input.websocketUrl) + '" language="en-US" ttsProvider="ElevenLabs" transcriptionProvider="Deepgram" speechModel="nova-3-general" dtmfDetection="true" interruptible="any" preemptible="true" applicationReconnect="true"' + greeting + '>\n' +
