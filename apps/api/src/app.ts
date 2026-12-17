@@ -32,14 +32,11 @@ export interface BuildAppOptions {
 }
 
 function speechFallback(language: "en" | "fr", delivered: boolean): string {
-  if (delivered) {
-    return language === "fr"
+  return delivered
+    ? language === "fr"
       ? "Je viens de t'envoyer le schema electrique par SMS. Suis le bus principal et identifie le relais ouvert."
-      : "I've sent the power schematic by text. Follow the main bus and identify the open relay.";
-  }
-  return language === "fr"
-    ? "Le schéma n'a pas pu être envoyé. La liaison SMS est instable ; nous devons continuer autrement."
-    : "The schematic could not be sent. The messaging link is unstable; we need to continue another way.";
+      : "I've sent the power schematic by text. Follow the main bus and identify the open relay."
+    : MISSION_CONTENT[language].smsFallbackSpeech;
 }
 
 export async function buildApp(options: BuildAppOptions = {}) {
@@ -141,7 +138,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
           if (!options.sms || !smsClient) return;
           const binding = registry.getBySessionId(input.sessionId);
           if (!binding) {
-            input.sendText(speechFallback(input.language, false), true);
+            await originalVoice.engine.disconnect(input.sessionId);
+            input.sendText(MISSION_CONTENT[input.language].disconnectedMessage, true);
             telemetry?.publish({ type: "sms_outbound_failed", sessionId: input.sessionId, details: { reason: "session_binding_missing" } });
             return;
           }
