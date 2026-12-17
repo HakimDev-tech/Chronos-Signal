@@ -88,6 +88,18 @@ describe("Twilio ConversationRelay adapter", () => {
     expect(accepted.headers["content-type"]).toContain("text/xml");
     expect(accepted.body).toContain("<ConversationRelay");
     expect(await engine.listSessions()).toHaveLength(1);
+
+    const retried = await app.inject({
+      method: "POST", url: "/twilio/voice",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": signature(url, body)
+      },
+      payload: new URLSearchParams(body).toString()
+    });
+    expect(retried.statusCode).toBe(200);
+    expect(retried.body).toBe(accepted.body);
+    expect(await engine.listSessions()).toHaveLength(1);
   });
 
   it("keeps Twilio routes absent unless explicitly configured", async () => {
