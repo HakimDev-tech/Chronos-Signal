@@ -46,6 +46,7 @@ describe("dashboard authentication endpoint", () => {
       headers: { authorization: "Bearer " + ACCESS_TOKEN }
     });
     expect(accepted.statusCode).toBe(200);
+    expect(accepted.headers["cache-control"]).toContain("no-store");
     expect(accepted.json()).toMatchObject({ expiresInSeconds: 30 });
     expect(typeof accepted.json<{ ticket: string }>().ticket).toBe("string");
   });
