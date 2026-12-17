@@ -242,6 +242,15 @@ describe("GameEngine", () => {
     expect(selected.session?.status).toBe("briefing");
     observerEngine.dispose();
   });
+  it("accepts terminal punctuation in spoken navigation transcripts", async () => {
+    const id = await activeSession();
+    await solveAirlock(id);
+    await engine.submitSms(id, "NOVA-7");
+    const result = await engine.submitNavigation(id, "  VEGA. ");
+    expect(result.accepted).toBe(true);
+    expect(result.session?.status).toBe("won");
+  });
+
   it("uses a language-specific DTMF sequence when configured", async () => {
     const localizedEngine = new GameEngine({
       rules: {
