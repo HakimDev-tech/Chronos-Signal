@@ -103,10 +103,20 @@ export async function buildApp(options: BuildAppOptions = {}) {
               message: "AI response completed", sessionId: input.sessionId,
               durationMs: performance.now() - startedAt
             });
+            telemetry?.recordSystemEvent({
+              category: "voice", type: "voice_turn_completed",
+              message: "Voice response pipeline completed", sessionId: input.sessionId,
+              durationMs: performance.now() - startedAt
+            });
           } catch (error) {
             telemetry?.recordSystemEvent({
               category: "ai", type: "ai_response_failed",
               message: "AI response failed", sessionId: input.sessionId,
+              durationMs: performance.now() - startedAt
+            });
+            telemetry?.recordSystemEvent({
+              category: "voice", type: "voice_turn_failed",
+              message: "Voice response pipeline failed", sessionId: input.sessionId,
               durationMs: performance.now() - startedAt
             });
             throw error;
@@ -184,10 +194,20 @@ export async function buildApp(options: BuildAppOptions = {}) {
               message: "AI response completed", sessionId: input.sessionId,
               durationMs: performance.now() - startedAt
             });
+            telemetry.recordSystemEvent({
+              category: "voice", type: "voice_turn_completed",
+              message: "Voice response pipeline completed", sessionId: input.sessionId,
+              durationMs: performance.now() - startedAt
+            });
           } catch (error) {
             telemetry.recordSystemEvent({
               category: "ai", type: "ai_response_failed",
               message: "AI response failed", sessionId: input.sessionId,
+              durationMs: performance.now() - startedAt
+            });
+            telemetry.recordSystemEvent({
+              category: "voice", type: "voice_turn_failed",
+              message: "Voice response pipeline failed", sessionId: input.sessionId,
               durationMs: performance.now() - startedAt
             });
             throw error;
