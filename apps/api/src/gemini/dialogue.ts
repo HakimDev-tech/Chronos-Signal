@@ -186,9 +186,15 @@ export class GeminiDialogue {
         if (!delta) return;
         fullText += delta;
         pending += delta;
-        if (/[.!?…]\s$/.test(pending) || pending.length >= 90) {
-          sendText(pending, false);
-          pending = "";
+        const sentence = pending.match(/^(.{1,100}?[.!?…]\s+)(.+)$/s);
+        if (sentence) {
+          sendText(sentence[1], false);
+          pending = sentence[2];
+        } else if (pending.length >= 120) {
+          const boundary = pending.lastIndexOf(" ", 90);
+          const cut = boundary >= 45 ? boundary + 1 : 90;
+          sendText(pending.slice(0, cut), false);
+          pending = pending.slice(cut);
         }
       };
 
