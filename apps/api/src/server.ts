@@ -107,7 +107,7 @@ async function startServer(): Promise<void> {
     app.log.info({ address }, "Chronos Signal API listening");
   } catch (error) {
     app.log.fatal({ err: error }, "API startup failed");
-    await app.close();
+    await app.close().catch(() => undefined);
     process.exitCode = 1;
   }
 }
