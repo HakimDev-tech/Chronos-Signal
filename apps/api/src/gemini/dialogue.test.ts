@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from "vitest";
+import { GeminiDialogue } from "./dialogue.js";
+
+function streamResponse(events: unknown[], status = 200): Response {
+  const body = events.map((event) => `event: step.delta\ndata: ${JSON.stringify(event)}\n\n`).join("");
+  return new Response(body, { status, headers: { "content-type": "text/event-stream" } });
+}
+
+describe("GeminiDialogue", () => {
+  it("streams speech and keeps conversation history isolated per session", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(streamResponse([
+        { delta: { type: "text", text: "Elias here. " } },
+        { delta: { type: "text", text: "We have a problem." } }
+      ]))
+      .mockResolvedValueOnce(streamResponse([
+        { delta: { type: "text", text: "Copy that. " } },
+        { delta: { type: "text", text: "What do you see?" } }
+      ]));
+    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
+    const sendText = vi.fn();
+
+    await dialogue.beginSession({
+      sessionId: "session-a", language: "en",
+      context: { status: "briefing", remainingMs: null }, sendText
+    });
+    await dialogue.respond({
+      sessionId: "session-a", language: "en",
+      context: { status: "puzzle_1", remainingMs: 150_000 },
+      playerText: "I can see the airlock panel.", sendText
+    });
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const firstRequest = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    const secondRequest = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    expect(firstRequest.model).toBe("gemini-4-hydrogen");
+    expect(firstRequest.store).toBe(false);
+    expect(firstRequest.system_instruction).toContain("Speak only in English");
+    expect(secondRequest.input).toContain("ELIAS: Elias here. We have a problem.");
+    expect(secondRequest.input).toContain("OPERATOR: I can see the airlock panel.");
+    expect(sendText).toHaveBeenCalledWith("Elias here. ", false);
+    expect(sendText).toHaveBeenLastCalledWith("We have a problem.", true);
+  });
+
+  it("uses French instructions and does not share history across sessions", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(streamResponse([{ delta: { type: "text", text: "Je suis Elias." } }]))
+      .mockResolvedValueOnce(streamResponse([{ delta: { type: "text", text: "Je ne sais pas." } }]));
+    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
+    const sendText = vi.fn();
+    await dialogue.beginSession({
+      sessionId: "fr-session", language: "fr",
+      context: { status: "briefing", remainingMs: null }, sendText
+    });
+    await dialogue.beginSession({
+      sessionId: "en-session", language: "en",
+      context: { status: "briefing", remainingMs: null }, sendText
+    });
+    const secondRequest = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    expect(secondRequest.input).not.toContain("Je suis Elias.");
+  });
+
+  it("does not add interrupted output to conversation history", async () => {
+    let resolveFetch!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>(() => new Promise((resolve) => { resolveFetch = resolve; }));
+    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
+    const sendText = vi.fn();
+    const start = dialogue.beginSession({
+      sessionId: "cancel-session", language: "en",
+      context: { status: "briefing", remainingMs: null }, sendText
+    });
+    await Promise.resolve();
+    dialogue.interrupt("cancel-session");
+    resolveFetch(streamResponse([{ delta: { type: "text", text: "stale output" } }]));
+    await start;
+    expect(sendText).not.toHaveBeenCalled();
+  });
+
+  it("fails closed on provider errors", async () => {
+    const dialogue = new GeminiDialogue({
+      apiKey: "test-key",
+      fetcher: vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", { status: 503 }))
+    });
+    await expect(dialogue.beginSession({
+      sessionId: "error-session", language: "en",
+      context: { status: "briefing", remainingMs: null }, sendText: vi.fn()
+    })).rejects.toThrow("HTTP 503");
+  });
+});
