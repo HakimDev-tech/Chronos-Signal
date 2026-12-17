@@ -7,6 +7,8 @@ import { registerTwilioVoiceRoutes, type TwilioVoiceOptions } from "./routes/twi
 import { TwilioSmsClient, type TwilioSmsClientOptions } from "./twilio/messaging.js";
 import { registerTwilioFormParser } from "./twilio/form.js";
 import { TwilioSessionRegistry } from "./twilio/session-registry.js";
+import { DashboardTelemetryHub } from "./telemetry/hub.js";
+import { registerDashboardTelemetryRoutes } from "./routes/dashboard-telemetry.js";
 
 export interface TwilioSmsOptions extends TwilioSmsClientOptions {
   readonly engine: GameEngine;
@@ -18,6 +20,7 @@ export interface BuildAppOptions {
   logger?: FastifyServerOptions["logger"];
   voice?: TwilioVoiceOptions;
   sms?: TwilioSmsOptions;
+  telemetry?: { readonly engine: GameEngine; readonly accessToken: string };
 }
 
 function speechFallback(language: "en" | "fr", delivered: boolean): string {
@@ -53,7 +56,21 @@ export async function buildApp(options: BuildAppOptions = {}) {
     throw new Error("Twilio Voice and SMS must use the same Auth Token and public HTTPS origin.");
   }
 
+  if (options.telemetry && options.voice && options.telemetry.engine !== options.voice.engine) {
+    throw new Error("Dashboard telemetry and Twilio Voice must share the same GameEngine instance.");
+  }
+  if (options.telemetry && options.sms && options.telemetry.engine !== options.sms.engine) {
+    throw new Error("Dashboard telemetry and Twilio SMS must share the same GameEngine instance.");
+  }
+
   const registry = new TwilioSessionRegistry();
+  const telemetry = options.telemetry
+    ? new DashboardTelemetryHub(options.telemetry)
+    : undefined;
+  if (telemetry) {
+    await registerDashboardTelemetryRoutes(app, telemetry);
+    app.addHook("onClose", async () => telemetry.dispose());
+  }
   if (options.voice || options.sms) registerTwilioFormParser(app);
 
   if (options.sms) {
@@ -70,8 +87,53 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
     if (options.voice) {
       const originalHandler = options.voice.onPuzzleOneSolved;
+      const originalPrompt = options.voice.onPrompt;
+      const originalInterrupt = options.voice.onInterrupt;
+      const originalLanguage = options.voice.onLanguageSelected;
+      const originalEnded = options.voice.onSessionEnded;
       await registerTwilioVoiceRoutes(app, {
         ...options.voice,
+        onPrompt: async (input) => {
+          if (!originalPrompt) return;
+          const startedAt = performance.now();
+          try {
+            await originalPrompt(input);
+            telemetry?.recordSystemEvent({
+              category: "ai", type: "ai_response_completed",
+              message: "AI response completed", sessionId: input.sessionId,
+              durationMs: performance.now() - startedAt
+            });
+          } catch (error) {
+            telemetry?.recordSystemEvent({
+              category: "ai", type: "ai_response_failed",
+              message: "AI response failed", sessionId: input.sessionId,
+              durationMs: performance.now() - startedAt
+            });
+            throw error;
+          }
+        },
+        onInterrupt: async (input) => {
+          telemetry?.recordSystemEvent({
+            category: "voice", type: "voice_interrupted",
+            message: "Caller interrupted the current response", sessionId: input.sessionId
+          });
+          await originalInterrupt?.(input);
+        },
+        onLanguageSelected: async (input) => {
+          telemetry?.recordSystemEvent({
+            category: "voice", type: "voice_language_selected",
+            message: `Voice language selected: ${input.language.toUpperCase()}`,
+            sessionId: input.sessionId
+          });
+          await originalLanguage?.(input);
+        },
+        onSessionEnded: async (input) => {
+          telemetry?.recordSystemEvent({
+            category: "voice", type: "voice_session_ended",
+            message: "Voice session ended", sessionId: input.sessionId
+          });
+          await originalEnded?.(input);
+        },
         onPuzzleOneSolved: async (input) => {
           try {
             await originalHandler?.(input);
@@ -81,21 +143,80 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
           const binding = registry.getBySessionId(input.sessionId);
           if (!binding) {
+            telemetry?.recordSystemEvent({
+              category: "sms", type: "sms_failed",
+              message: "Schematic delivery failed: no active phone binding", sessionId: input.sessionId
+            });
             input.sendText(speechFallback(input.language, false), true);
             return;
           }
           try {
             await client.send({ to: binding.playerNumber, body: options.sms!.puzzleClue });
+            telemetry?.recordSystemEvent({
+              category: "sms", type: "sms_sent",
+              message: "Electrical schematic sent by SMS", sessionId: input.sessionId
+            });
             input.sendText(speechFallback(input.language, true), true);
           } catch (error) {
             app.log.error({ err: error }, "Failed to send the puzzle schematic by SMS");
+            telemetry?.recordSystemEvent({
+              category: "sms", type: "sms_failed",
+              message: "Electrical schematic SMS delivery failed", sessionId: input.sessionId
+            });
             input.sendText(speechFallback(input.language, false), true);
           }
         }
       }, registry);
     }
   } else if (options.voice) {
-    await registerTwilioVoiceRoutes(app, options.voice, registry);
+    if (!telemetry) {
+      await registerTwilioVoiceRoutes(app, options.voice, registry);
+    } else {
+      await registerTwilioVoiceRoutes(app, {
+        ...options.voice,
+        onPrompt: async (input) => {
+          if (!options.voice?.onPrompt) return;
+          const startedAt = performance.now();
+          try {
+            await options.voice.onPrompt(input);
+            telemetry.recordSystemEvent({
+              category: "ai", type: "ai_response_completed",
+              message: "AI response completed", sessionId: input.sessionId,
+              durationMs: performance.now() - startedAt
+            });
+          } catch (error) {
+            telemetry.recordSystemEvent({
+              category: "ai", type: "ai_response_failed",
+              message: "AI response failed", sessionId: input.sessionId,
+              durationMs: performance.now() - startedAt
+            });
+            throw error;
+          }
+        },
+        onInterrupt: async (input) => {
+          telemetry.recordSystemEvent({
+            category: "voice", type: "voice_interrupted",
+            message: "Caller interrupted the current response", sessionId: input.sessionId
+          });
+          await options.voice?.onInterrupt?.(input);
+        },
+        onLanguageSelected: async (input) => {
+          telemetry.recordSystemEvent({
+            category: "voice", type: "voice_language_selected",
+            message: `Voice language selected: ${input.language.toUpperCase()}`,
+            sessionId: input.sessionId
+          });
+          await options.voice?.onLanguageSelected?.(input);
+        },
+        onSessionEnded: async (input) => {
+          telemetry.recordSystemEvent({
+            category: "voice", type: "voice_session_ended",
+            message: "Voice session ended", sessionId: input.sessionId
+          });
+          await options.voice?.onSessionEnded?.(input);
+        }
+      }, registry);
+    }
   }
 
   return app;
