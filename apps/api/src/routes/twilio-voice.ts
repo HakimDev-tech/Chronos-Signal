@@ -79,12 +79,13 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       socket.send(JSON.stringify(message));
     };
 
+    let messageChain: Promise<void> = Promise.resolve();
     socket.on("message", (data: Buffer | ArrayBuffer | Buffer[]) => {
       const raw = Array.isArray(data) ? Buffer.concat(data).toString("utf8") : Buffer.isBuffer(data) ? data.toString("utf8") : Buffer.from(data).toString("utf8");
       const message = parseRelayMessage(raw);
       if (!message) { socket.close(1007, "Malformed ConversationRelay message"); return; }
 
-      void (async () => {
+      messageChain = messageChain.then(async () => {
         if (message.type === "setup") {
           const snapshot = await options.engine.getSession(message.sessionId);
           if (!snapshot || (initialized && active?.sessionId !== message.sessionId) || (active && active.callSid !== message.callSid)) {
@@ -127,7 +128,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
             utterance: message.utteranceUntilInterrupt, durationMs: message.durationUntilInterruptMs
           });
         }
-      })().catch((error: unknown) => {
+      }).catch((error: unknown) => {
         app.log.error({ err: error }, "ConversationRelay message processing failed");
         if (socket.readyState === 1) socket.close(1011, "Internal server error");
       });
