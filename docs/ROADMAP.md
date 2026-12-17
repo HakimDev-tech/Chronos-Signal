@@ -1,6 +1,6 @@
 # Chronos Signal — Implementation Roadmap
 
-A phase is complete only when its exit criteria are met and recorded. Writing code alone does not constitute completion.
+A phase is complete only when its exit criteria are met and recorded. Writing code alone does not constitute phase completion.
 
 ## Phase 0 — Audit and architecture baseline
 - [x] Confirm repository ownership, visibility, default branch, and current tree.
@@ -21,17 +21,18 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [x] Configure structured logging and graceful shutdown.
 - [x] Register WebSocket infrastructure without provider-specific behavior.
 - [x] Add Vitest health and application lifecycle tests.
+- [x] Add environment parsing and validation tests.
 - [x] Add React + Vite dashboard shell with explicit no-mock-data policy.
 - [x] Add shared API response contracts.
 - [x] Add local development documentation.
-- [x] Add a minimal GitHub Actions validation workflow.
-- [ ] Install dependencies and generate a committed package lockfile.
-- [ ] Run typecheck, tests, and production builds in a real Node/npm environment.
-- [ ] Confirm CI passes on the default branch.
+- [x] Add GitHub Actions validation for Node.js 22 and 24.
+- [ ] Generate and commit a root `package-lock.json`.
+- [x] Run typecheck, tests, and production builds in GitHub Actions on Node.js 24.
+- [ ] Confirm the expanded Node.js 22/24 CI matrix passes.
 
-**Status:** Application foundation merged into `main` in commit `e84dcbdb91b99f39de892fc928001f54769ea488`. The current execution environment cannot reach the npm registry or GitHub from a local shell. The CI workflow is committed, but no workflow run is visible yet. Phase 1 remains open until the checks below are verified.
+**Status:** The existing foundation passed all checks on Node.js 24 in GitHub Actions run [50089854672](https://github.com/HakimDev-tech/Chronos-Signal/actions/runs/50089854672). This hardening change adds environment validation tests and expands CI to Node.js 22 and 24. Phase 1 remains open until the matrix passes and the dependency lockfile is committed.
 
-**Exit criteria:** clean install, reproducible development startup, health check, passing tests, and green CI.
+**Exit criteria:** clean reproducible install, supported Node.js matrix green, API health check, passing tests, and production builds.
 
 ## Phase 2 — Game Engine
 - [ ] Define domain types and legal state transitions.

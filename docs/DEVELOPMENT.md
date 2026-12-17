@@ -2,8 +2,10 @@
 
 ## Requirements
 
-- Node.js 22.12 or newer (Node.js 24 LTS is recommended).
+- Node.js 22.12 or newer. Node.js 24 LTS is recommended.
 - npm 10.8 or newer.
+
+The CI workflow validates both Node.js 22 and 24.
 
 ## Install
 
@@ -25,7 +27,7 @@ npm run dev:api
 Health check:
 
 ~~~bash
-curl http://localhost:3000/health
+curl --fail http://localhost:3000/health
 ~~~
 
 Expected response:
@@ -51,6 +53,8 @@ The current dashboard is a foundation shell. It intentionally does not display f
 
 ## Quality checks
 
+Run from the repository root:
+
 ~~~bash
 npm run typecheck
 npm test
@@ -66,4 +70,8 @@ npm run build
 | PORT | 3000 | API port |
 | LOG_LEVEL | info | Pino log level |
 
-Do not commit real credentials or local environment files.
+Invalid values fail API startup with a configuration error. Do not commit real credentials or local environment files.
+
+## Dependency reproducibility
+
+The repository does not yet contain a committed `package-lock.json`. Until one is committed, use `npm install`; `npm ci` is intentionally not documented as a supported install command.
