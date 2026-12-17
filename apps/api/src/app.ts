@@ -139,7 +139,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
           const binding = registry.getBySessionId(input.sessionId);
           if (!binding) {
             await originalVoice.engine.disconnect(input.sessionId);
-            input.sendText(MISSION_CONTENT[input.language].disconnectedMessage, true);
+            input.sendText(MISSION_CONTENT[input.language].smsLinkFailureMessage, true);
             telemetry?.publish({ type: "sms_outbound_failed", sessionId: input.sessionId, details: { reason: "session_binding_missing" } });
             return;
           }
