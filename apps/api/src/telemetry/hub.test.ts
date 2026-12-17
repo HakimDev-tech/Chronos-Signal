@@ -57,6 +57,15 @@ describe("DashboardTelemetryHub", () => {
     expect(event.details).toEqual({ durationMs: 320, phase: "briefing" });
   });
 
+  it("redacts identifiers embedded in otherwise safe detail values", () => {
+    const { hub } = createHub();
+    const event = hub.publish({
+      type: "provider_event",
+      details: { reason: "failure for +213555000001, SID AC" + "a".repeat(32) }
+    });
+    expect(event.details.reason).toBe("failure for [redacted], SID [redacted]");
+  });
+
   it("bounds the in-memory event history", async () => {
     const { hub } = createHub(20);
     for (let index = 0; index < 25; index += 1) {
