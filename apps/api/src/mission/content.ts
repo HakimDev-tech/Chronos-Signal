@@ -99,13 +99,13 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
     ].join(" "),
     smsClue: [
       "CHRONOS-7 / SCHEMA ALIMENTATION",
-      "BUS PRINCIPAL -- FUSIBLE A [OK] -- RELAIS K2 [OUVERT] --> SYSTEME SURVIE",
-      "BUS AUX -- RELAIS K3 [FERME] --> BUS SECOURS",
-      "Quel relais faut-il FERMER pour reconnecter le BUS PRINCIPAL au SYSTEME SURVIE ?",
+      "BUS PRINCIPAL -- FUSIBLE A [OK] -- RELAIS K2 [OUVERT] --> SYSTEME DE SURVIE",
+      "BUS AUXILIAIRE -- RELAIS K3 [FERME] --> BUS SECOURS",
+      "Quel relais faut-il FERMER pour reconnecter le BUS PRINCIPAL au SYSTEME DE SURVIE ?",
       "Reponds uniquement avec l'identifiant du relais."
     ].join("\n"),
     smsAccepted: "Relais valide. Le systeme de survie est retabli. CARTE NAV : cap requis 040 degres. ORION 315 degres / DEBRIS. VEGA 040 degres / LIBRE. LYRA 180 degres / ANOMALIE ELECTRIQUE. Quel balisage correspond au cap 040 et au couloir libre ? Dis son nom.",
-    smsRejected: "Pas encore. Suis le BUS PRINCIPAL jusqu'au SYSTEME SURVIE et repere le relais ouvert sur ce trajet. Reponds avec son identifiant.",
+    smsRejected: "Pas encore. Suis le BUS PRINCIPAL jusqu'au SYSTEME DE SURVIE et repere le relais ouvert sur ce trajet. Reponds avec son identifiant.",
     dtmfRetry: "Cette sequence ne correspond pas au clavier. Verifie les quatre libelles et recommence.",
     timeoutMessage: "La reserve est epuisee. J'ai perdu le systeme de survie. Mission echouee.",
     disconnectedMessage: "La liaison avec le sol est coupee. Je ne peux pas terminer le sauvetage sans tes indications.",
