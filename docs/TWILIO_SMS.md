@@ -2,7 +2,7 @@
 
 ## Scope
 
-Phase 5 adds the SMS transport around the existing deterministic Game Engine. The electrical schematic/clue is injected as configuration (puzzleClue); this adapter does not invent final puzzle content or accepted answers.
+The SMS transport uses the deterministic Game Engine and the bilingual mission content in `apps/api/src/mission/content.ts`. The outbound schematic is selected from the session language; the engine alone validates the relay ID.
 
 ## Outbound clue delivery
 
@@ -27,7 +27,7 @@ The handler:
 4. Correlates the exact From + To pair to one active voice session.
 5. Reads the current Game Engine snapshot and only submits SMS when the session is in puzzle_2.
 6. Passes the body unchanged to GameEngine.submitSms; the engine performs normalization and exact answer validation.
-7. Returns empty TwiML with HTTP 200 for accepted, incorrect, duplicate, or uncorrelated messages. Invalid signatures are rejected with 403.
+7. Returns localized TwiML feedback: an incorrect answer receives a hint; a correct answer advances to puzzle_3 and returns the navigation chart by SMS. Duplicate requests replay the cached TwiML response; uncorrelated and terminal-session messages receive empty TwiML. Invalid signatures are rejected with 403.
 
 Incorrect answers are consumed once but do not advance the state. The raw SMS body is not copied into domain events; the Game Engine records only body length.
 
@@ -41,7 +41,7 @@ TwilioSessionRegistry binds:
 
 Bindings are held in memory for up to 10 minutes and are removed on the signed voice completion callback. A repeated initial voice webhook with the same Call SID reuses the existing session. Only one active call is allowed for a given caller/receiving-number pair, avoiding ambiguous SMS routing.
 
-Inbound MessageSid values are deduplicated for 24 hours, with a 20,000-entry cap and an in-flight guard for concurrent provider retries. The registry and deduplication cache are process-local, consistent with the current single-replica in-memory Game Engine. They do not provide cross-replica coordination or survive process restarts.
+Inbound MessageSid values are deduplicated for 24 hours, with a 20,000-entry cap. The response TwiML is cached and replayed for retries; concurrent requests for the same SID share one in-flight processing promise. The registry and deduplication cache are process-local, consistent with the current single-replica in-memory Game Engine. They do not provide cross-replica coordination or survive process restarts.
 
 ## Composition
 
@@ -62,12 +62,12 @@ const app = await buildApp({
     authToken: environment.TWILIO_AUTH_TOKEN,
     publicBaseUrl: environment.TWILIO_PUBLIC_BASE_URL,
     fromNumber: environment.TWILIO_FROM_NUMBER,
-    puzzleClue: productionPuzzleClue
+    puzzleClue: (language) => MISSION_CONTENT[language].smsClue
   }
 });
 ~~~
 
-Use messagingServiceSid instead of fromNumber when using a Messaging Service. The example illustrates dependency composition; production credentials, clue content, and phone-number configuration are not committed to the repository.
+Use messagingServiceSid instead of fromNumber when using a Messaging Service. The production server composes the same dependencies from validated environment settings. If `TWILIO_SMS_PUZZLE_CLUE` is set, it overrides the localized clue for both languages; otherwise the language-specific mission content is used.
 
 ## Security and provider notes
 
@@ -77,4 +77,4 @@ The Messages API can segment long SMS bodies. Keep the production schematic conc
 
 ## Validation boundary
 
-Automated tests cover signature rejection, phone-pair correlation, duplicate inbound Message SID handling, wrong-answer behavior, outbound form encoding, Basic authentication, sender configuration, API errors, and registry expiry. Provider HTTP calls are mocked. A real Twilio account, phone number, live inbound SMS, and carrier delivery have not been tested.
+Automated tests cover signature rejection, phone-pair correlation, cached TwiML response replay, concurrent duplicate MessageSid handling, localized accepted/rejected replies, XML escaping, wrong-answer behavior, outbound form encoding, Basic authentication, sender configuration, API errors, and registry expiry. Provider HTTP calls are mocked. A real Twilio account, phone number, live inbound SMS, and carrier delivery have not been tested.

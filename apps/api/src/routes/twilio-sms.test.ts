@@ -25,7 +25,7 @@ describe("Twilio inbound SMS webhook", () => {
     engines.splice(0).forEach((engine) => engine.dispose());
   });
 
-  async function createPuzzleTwo() {
+  async function createPuzzleTwo(onSmsResult?: (input: { language: "en" | "fr"; accepted: boolean }) => string) {
     const engine = new GameEngine({ rules: RULES, createId: () => "sms-session" });
     engines.push(engine);
     const session = await engine.createSession();
@@ -40,14 +40,17 @@ describe("Twilio inbound SMS webhook", () => {
     const app = await buildApp();
     registerTwilioFormParser(app);
     await registerTwilioSmsRoutes(app, {
-      engine, registry, authToken: AUTH_TOKEN, publicBaseUrl: BASE_URL
+      engine, registry, authToken: AUTH_TOKEN, publicBaseUrl: BASE_URL,
+      ...(onSmsResult ? { onSmsResult } : {})
     });
     apps.push(app);
     return { app, engine, sessionId: session.id };
   }
 
   it("validates the signature and applies an inbound SMS once to its correlated session", async () => {
-    const { app, engine, sessionId } = await createPuzzleTwo();
+    const { app, engine, sessionId } = await createPuzzleTwo(({ accepted }) =>
+      accepted ? "POWER RESTORED & NAV CHART" : "Not yet"
+    );
     const url = BASE_URL + "/twilio/sms/inbound";
     const form = {
       MessageSid: "SM" + "a".repeat(32),
@@ -74,6 +77,7 @@ describe("Twilio inbound SMS webhook", () => {
     });
     expect(accepted.statusCode).toBe(200);
     expect(accepted.headers["content-type"]).toContain("text/xml");
+    expect(accepted.body).toContain("POWER RESTORED &amp; NAV CHART");
     expect((await engine.getSession(sessionId))?.status).toBe("puzzle_3");
     const eventCount = (await engine.getSession(sessionId))?.events.length;
 
@@ -86,7 +90,35 @@ describe("Twilio inbound SMS webhook", () => {
       payload: new URLSearchParams(form).toString()
     });
     expect(duplicate.statusCode).toBe(200);
+    expect(duplicate.body).toContain("POWER RESTORED &amp; NAV CHART");
     expect((await engine.getSession(sessionId))?.events.length).toBe(eventCount);
+  });
+
+  it("coalesces concurrent provider retries and replays the same SMS reply", async () => {
+    const { app, engine, sessionId } = await createPuzzleTwo(({ accepted }) =>
+      accepted ? "POWER RESTORED" : "Try again"
+    );
+    const url = BASE_URL + "/twilio/sms/inbound";
+    const form = {
+      MessageSid: "SM" + "f".repeat(32),
+      From: CALLER,
+      To: TWILIO_NUMBER,
+      Body: "NOVA-7"
+    };
+    const request = () => app.inject({
+      method: "POST", url: "/twilio/sms/inbound",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": signature(url, form)
+      },
+      payload: new URLSearchParams(form).toString()
+    });
+    const [first, second] = await Promise.all([request(), request()]);
+    expect(first.statusCode).toBe(200);
+    expect(second.statusCode).toBe(200);
+    expect(first.body).toContain("POWER RESTORED");
+    expect(second.body).toContain("POWER RESTORED");
+    expect((await engine.getSession(sessionId))?.events.filter(event => event.type === "sms_received")).toHaveLength(1);
   });
 
   it("does not apply an SMS from an uncorrelated phone number", async () => {
@@ -131,6 +163,28 @@ describe("Twilio inbound SMS webhook", () => {
     expect((await engine.getSession(sessionId))?.status).toBe("puzzle_2");
     expect((await engine.getSession(sessionId))?.events.filter(event => event.type === "sms_received")).toHaveLength(1);
   });
+  it("replies with localized guidance when the SMS answer is incorrect", async () => {
+    const { app, engine, sessionId } = await createPuzzleTwo(() => "Not quite: close <K2> & retry");
+    const url = BASE_URL + "/twilio/sms/inbound";
+    const form = {
+      MessageSid: "SM" + "e".repeat(32),
+      From: CALLER,
+      To: TWILIO_NUMBER,
+      Body: "WRONG"
+    };
+    const response = await app.inject({
+      method: "POST", url: "/twilio/sms/inbound",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": signature(url, form)
+      },
+      payload: new URLSearchParams(form).toString()
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain("Not quite: close &lt;K2&gt; &amp; retry");
+    expect((await engine.getSession(sessionId))?.status).toBe("puzzle_2");
+  });
+
   it("ignores delayed SMS after the correlated mission has ended", async () => {
     const { app, engine, sessionId } = await createPuzzleTwo();
     await engine.disconnect(sessionId);

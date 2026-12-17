@@ -23,7 +23,15 @@ describe("GeminiDialogue", () => {
 
     await dialogue.beginSession({
       sessionId: "session-a", language: "en",
-      context: { status: "briefing", remainingMs: null }, sendText
+      context: {
+        status: "briefing", remainingMs: null,
+        objective: "Introduce the emergency and ask for help.",
+        facts: ["Chronos-7 main power bus is offline."],
+        hint: "Do not reveal the keypad code.",
+        lastValidation: "none"
+      },
+      openingPrompt: "Begin the Chronos-7 emergency briefing.",
+      sendText
     });
     await dialogue.respond({
       sessionId: "session-a", language: "en",
@@ -37,6 +45,10 @@ describe("GeminiDialogue", () => {
     expect(firstRequest.model).toBe("gemini-4-hydrogen");
     expect(firstRequest.store).toBe(false);
     expect(firstRequest.system_instruction).toContain("Speak only in English");
+    expect(firstRequest.system_instruction).toContain("Current objective: Introduce the emergency");
+    expect(firstRequest.system_instruction).toContain("Chronos-7 main power bus is offline");
+    expect(firstRequest.system_instruction).toContain("Do not reveal the keypad code");
+    expect(firstRequest.input).toContain("Begin the Chronos-7 emergency briefing.");
     expect(secondRequest.input).toContain("ELIAS: Elias here. We have a problem.");
     expect(secondRequest.input).toContain("OPERATOR: I can see the airlock panel.");
     expect(sendText).toHaveBeenCalledWith("Elias here. ", false);

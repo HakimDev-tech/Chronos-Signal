@@ -79,7 +79,7 @@ export function createConversationRelayTwiML(input: {
   const escapeXml = (value: string): string => value
     .replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;").replaceAll("'", "&apos;");
-  const greetingText = input.welcomeGreeting ?? "Welcome to Chronos Signal. For English, press 1. For French, press 2.";
+  const greetingText = input.welcomeGreeting ?? "Welcome to Chronos Signal. For English, press 1. Pour le français, appuyez sur 2.";
   const greeting = ' welcomeGreeting="' + escapeXml(greetingText) + '" welcomeGreetingInterruptible="dtmf"';
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<Response>\n  <Connect action="' + escapeXml(input.completionUrl) + '">\n' +

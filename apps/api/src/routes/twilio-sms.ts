@@ -1,5 +1,6 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { GameEngine } from "../game-engine/index.js";
+import type { Language } from "../game-engine/types.js";
 import { asTwilioForm } from "../twilio/form.js";
 import { TwilioSessionRegistry } from "../twilio/session-registry.js";
 import { validateTwilioSignature } from "../twilio/signature.js";
@@ -12,9 +13,29 @@ export interface TwilioSmsWebhookOptions {
   readonly deduplicationTtlMs?: number;
   readonly maxDeduplicationEntries?: number;
   readonly onTelemetry?: (input: { type: string; sessionId: string | null; details: Readonly<Record<string, string | number | boolean>> }) => void;
+  readonly onSmsResult?: (input: { language: Language; accepted: boolean }) => string | undefined;
 }
 
 const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+
+interface ProcessedMessage {
+  readonly expiresAt: number;
+  readonly responseBody: string;
+}
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+function messageTwiml(message: string): string {
+  return '<?xml version="1.0" encoding="UTF-8"?><Response><Message>' +
+    escapeXml(message) + '</Message></Response>';
+}
+
+function sendTwiml(reply: FastifyReply, body: string) {
+  return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(body);
+}
 
 export async function registerTwilioSmsRoutes(app: FastifyInstance, options: TwilioSmsWebhookOptions): Promise<void> {
   const publicUrl = new URL(options.publicBaseUrl);
@@ -33,8 +54,8 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
     throw new Error("SMS deduplication capacity must be at least 100 entries.");
   }
 
-  const processed = new Map<string, number>();
-  const inFlight = new Set<string>();
+  const processed = new Map<string, ProcessedMessage>();
+  const inFlight = new Map<string, Promise<string>>();
 
   app.post("/twilio/sms/inbound", async (request, reply) => {
     const form = asTwilioForm(request.body);
@@ -57,15 +78,23 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
     }
 
     const now = Date.now();
-    for (const [sid, expiresAt] of processed) {
-      if (expiresAt <= now) processed.delete(sid);
+    for (const [sid, entry] of processed) {
+      if (entry.expiresAt <= now) processed.delete(sid);
     }
-    if (processed.has(messageSid) || inFlight.has(messageSid)) {
-      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(EMPTY_TWIML);
+    const cached = processed.get(messageSid);
+    if (cached) return sendTwiml(reply, cached.responseBody);
+
+    const pending = inFlight.get(messageSid);
+    if (pending) {
+      try { return sendTwiml(reply, await pending); }
+      catch { return reply.code(500).send({ error: { code: "SMS_PROCESSING_FAILED", message: "Temporary processing failure" } }); }
+    }
+    if (inFlight.size >= 1_000) {
+      return reply.code(503).send({ error: { code: "SMS_PROCESSING_BUSY", message: "Temporary processing capacity reached" } });
     }
 
-    inFlight.add(messageSid);
-    try {
+    const processing = (async (): Promise<string> => {
+      let replyMessage: string | undefined;
       const binding = options.registry.getByPhonePair(from, to);
       if (!binding) {
         options.onTelemetry?.({ type: "sms_inbound_unmatched", sessionId: null, details: { bodyLength: body.length } });
@@ -80,6 +109,8 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
             sessionId: binding.sessionId,
             details: { bodyLength: body.length, reason: result.reason ?? "accepted" }
           });
+          const language = result.session?.language ?? snapshot.language;
+          if (language) replyMessage = options.onSmsResult?.({ language, accepted: result.accepted });
         } else {
           options.onTelemetry?.({
             type: "sms_inbound_ignored", sessionId: binding.sessionId,
@@ -88,13 +119,19 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
         }
       }
 
-      processed.set(messageSid, now + deduplicationTtlMs);
+      const responseBody = replyMessage ? messageTwiml(replyMessage) : EMPTY_TWIML;
+      processed.set(messageSid, { expiresAt: Date.now() + deduplicationTtlMs, responseBody });
       while (processed.size > maxDeduplicationEntries) {
         const oldest = processed.keys().next().value;
         if (oldest === undefined) break;
         processed.delete(oldest);
       }
-      return reply.header("content-type", "text/xml; charset=utf-8").code(200).send(EMPTY_TWIML);
+      return responseBody;
+    })();
+
+    inFlight.set(messageSid, processing);
+    try {
+      return sendTwiml(reply, await processing);
     } catch (error) {
       app.log.error({ err: error }, "Inbound Twilio SMS processing failed");
       return reply.code(500).send({ error: { code: "SMS_PROCESSING_FAILED", message: "Temporary processing failure" } });

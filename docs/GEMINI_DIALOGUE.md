@@ -2,9 +2,9 @@
 
 ## Scope and authority
 
-The Gemini adapter generates Elias's spoken dialogue for Twilio ConversationRelay. It does not import Twilio SDK types and has no direct Game Engine mutation API. The model receives a minimal snapshot containing the current session status and remaining mission time. It never receives accepted puzzle answers or secret rule values.
+The Gemini adapter generates Elias's spoken dialogue for Twilio ConversationRelay. It does not import Twilio SDK types and has no direct Game Engine mutation API. The model receives the current session status, remaining mission time, localized objective, a curated set of mission facts, and one non-answer hint. It never receives accepted puzzle answers or secret rule values. The briefing prompt and puzzle context are selected from the bilingual mission content module.
 
-The model is intentionally configured without tools or function declarations. Player keypad input, SMS answers, and spoken navigation decisions are routed directly through deterministic backend handlers. In the navigation phase, the final transcript is submitted verbatim to the Game Engine for exact answer validation; only the returned terminal snapshot can authorize victory dialogue. The model cannot advance puzzles, alter the deadline, or declare outcomes.
+The model is intentionally configured without tools or function declarations. Player keypad input, SMS answers, and spoken navigation decisions are routed directly through deterministic backend handlers. In the navigation phase, the final transcript is submitted to the Game Engine, which normalizes case, whitespace, and boundary punctuation before deterministic answer validation; only the returned terminal snapshot can authorize victory dialogue. The model cannot advance puzzles, alter the deadline, or declare outcomes.
 
 ## Provider and model
 
@@ -22,7 +22,7 @@ The Interactions API is used because it is Google's recommended API for new Gemi
 1. Caller selects English or French by DTMF.
 2. The server generates Elias's short briefing in the selected language.
 3. The Game Engine starts the 165-second mission deadline only after the briefing generation finishes.
-4. Final ConversationRelay prompts are passed to Gemini with the current authoritative game snapshot.
+4. Final ConversationRelay prompts are passed to Gemini with the current authoritative game snapshot and localized puzzle context. The handler submits spoken navigation decisions to the Game Engine before asking Gemini to narrate the result.
 5. Interruption events abort the in-flight Gemini request outside the serialized message-processing chain. Interrupted output is not committed to dialogue history.
 6. The signed Twilio Connect completion callback ends the dialogue session and aborts any outstanding request.
 
@@ -36,10 +36,10 @@ No automatic retry is performed in the live voice path: retrying a slow or overl
 
 ## Composition
 
-The adapter remains opt-in until the final production puzzle rules and Twilio credentials are configured:
+The server enables the full mission only when the complete Gemini, Twilio, and dashboard environment configuration is present. Partial configuration fails startup; with no provider credentials, the API exposes health routes only:
 
 ```ts
-const engine = new GameEngine({ rules: productionGameRules });
+const engine = new GameEngine({ rules: PRODUCTION_GAME_RULES });
 const telemetry = new DashboardTelemetryHub(engine);
 const dialogue = new GeminiDialogue({
   apiKey: environment.GEMINI_API_KEY!,
@@ -51,6 +51,16 @@ const dialogueHandlers = createGeminiVoiceHandlers({ engine, dialogue });
 
 const app = await buildApp({
   dashboard: { engine, accessToken: environment.DASHBOARD_ACCESS_TOKEN!, telemetry },
+  sms: {
+    engine,
+    accountSid: environment.TWILIO_ACCOUNT_SID!,
+    authToken: environment.TWILIO_AUTH_TOKEN!,
+    publicBaseUrl: environment.TWILIO_PUBLIC_BASE_URL!,
+    ...(environment.TWILIO_FROM_NUMBER
+      ? { fromNumber: environment.TWILIO_FROM_NUMBER }
+      : { messagingServiceSid: environment.TWILIO_MESSAGING_SERVICE_SID! }),
+    puzzleClue: (language) => MISSION_CONTENT[language].smsClue
+  },
   voice: {
     engine,
     authToken: environment.TWILIO_AUTH_TOKEN,
@@ -61,7 +71,7 @@ const app = await buildApp({
 });
 ```
 
-The example is a composition contract, not a claim that live credentials or a public Twilio deployment are configured. Production puzzle rules remain injected and are not supplied by test fixtures.
+The production server now composes these adapters from validated environment settings and the production rules in `apps/api/src/mission/content.ts`. The example remains a composition contract; live credentials and a public Twilio deployment are not assumed.
 
 ## Validation
 

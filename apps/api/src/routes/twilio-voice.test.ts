@@ -46,12 +46,13 @@ describe("Twilio ConversationRelay adapter", () => {
       websocketUrl: WSS_URL,
       completionUrl: BASE_URL + "/twilio/voice/complete?source=voice&x=1",
       sessionId: "session<&1",
-      welcomeGreeting: "Welcome & proceed"
+      welcomeGreeting: "Welcome & proceed. Pour le français, appuyez sur 2."
     });
     expect(xml).toContain('applicationReconnect="true"');
     expect(xml).toContain('dtmfDetection="true"');
     expect(xml).toContain('interruptible="any"');
     expect(xml).toContain('welcomeGreetingInterruptible="dtmf"');
+    expect(xml).toContain("Pour le français, appuyez sur 2.");
     expect(xml).toContain('code="fr-FR"');
     expect(xml).toContain('voice="a5n9pJUnAhX4fn7lx3uo"');
     expect(xml).toContain('name="sessionId" value="session&lt;&amp;1"');
