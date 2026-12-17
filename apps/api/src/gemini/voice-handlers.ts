@@ -57,7 +57,7 @@ export function createGeminiVoiceHandlers(input: {
         snapshot = result.session;
         lastValidation = result.accepted ? "accepted" : "incorrect";
         if (snapshot.status === "lost" || snapshot.status === "closed") {
-          const line = snapshot.terminalReason === "disconnected"
+          const line = snapshot.status === "closed" || snapshot.terminalReason === "disconnected"
             ? MISSION_CONTENT[language].disconnectedMessage
             : MISSION_CONTENT[language].timeoutMessage;
           sendText(line, true);
