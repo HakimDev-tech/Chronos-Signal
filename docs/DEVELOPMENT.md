@@ -11,10 +11,10 @@ From the repository root:
 
 ~~~bash
 npm install
-cp .env.example apps/api/.env
+cp .env.example .env
 ~~~
 
-The API loads its environment from the process environment and the API workspace's local `.env` file.
+The API loads the root `.env` file through dotenv when started from the repository root.
 
 ## Run the API
 
