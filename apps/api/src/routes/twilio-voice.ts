@@ -25,8 +25,18 @@ function publicRequestUrl(base: string, requestUrl: string): string {
 }
 
 export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: TwilioVoiceOptions): Promise<void> {
+  const publicUrl = new URL(options.publicBaseUrl);
+  const websocketUrl = new URL(options.websocketUrl);
+  if (publicUrl.protocol !== "https:" || publicUrl.pathname !== "/" || publicUrl.search || publicUrl.hash || publicUrl.username || publicUrl.password) {
+    throw new Error("Twilio publicBaseUrl must be an HTTPS origin without path, query, or credentials.");
+  }
+  if (websocketUrl.protocol !== "wss:" || websocketUrl.username || websocketUrl.password) {
+    throw new Error("Twilio websocketUrl must be a WSS URL without embedded credentials.");
+  }
+  if (!options.authToken.trim()) throw new Error("Twilio Auth Token is required.");
+
   const activeCalls = new Map<string, ActiveRelay>();
-  const baseUrl = options.publicBaseUrl.replace(/\/$/, "");
+  const baseUrl = publicUrl.origin;
 
   app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, body, done) => {
     try { done(null, Object.fromEntries(new URLSearchParams(body as string))); }
