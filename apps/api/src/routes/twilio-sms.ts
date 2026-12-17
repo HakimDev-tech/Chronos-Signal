@@ -120,7 +120,7 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
       }
 
       const responseBody = replyMessage ? messageTwiml(replyMessage) : EMPTY_TWIML;
-      processed.set(messageSid, { expiresAt: now + deduplicationTtlMs, responseBody });
+      processed.set(messageSid, { expiresAt: Date.now() + deduplicationTtlMs, responseBody });
       while (processed.size > maxDeduplicationEntries) {
         const oldest = processed.keys().next().value;
         if (oldest === undefined) break;
