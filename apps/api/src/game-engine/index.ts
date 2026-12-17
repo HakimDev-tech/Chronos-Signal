@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isDtmfCharacter, nextDtmfProgress, normalizeAnswer } from "./normalization.js";
+import { isDtmfCharacter, nextDtmfProgress, normalizeAnswer, normalizeNavigationAnswer } from "./normalization.js";
 import {
   MISSION_DURATION_MS,
   type GameCommandResult,
@@ -173,7 +173,7 @@ export class GameEngine {
       }
 
       this.record(session, "navigation_received", { length: decision.length });
-      if (normalizeAnswer(decision) !== normalizeAnswer(this.rules.navigationAnswer)) {
+      if (normalizeNavigationAnswer(decision) !== normalizeNavigationAnswer(this.rules.navigationAnswer)) {
         return this.reject(session, "incorrect_answer");
       }
 
