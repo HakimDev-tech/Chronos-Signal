@@ -264,12 +264,16 @@ describe("GameEngine", () => {
     const english = await localizedEngine.createSession();
     await localizedEngine.selectLanguage(english.id, "en");
     await localizedEngine.startMission(english.id);
+    for (const digit of "3333") await localizedEngine.submitDtmf(english.id, digit);
+    expect((await localizedEngine.getSession(english.id))?.status).toBe("puzzle_1");
     for (const digit of "2222") await localizedEngine.submitDtmf(english.id, digit);
     expect((await localizedEngine.getSession(english.id))?.status).toBe("puzzle_2");
 
     const french = await localizedEngine.createSession();
     await localizedEngine.selectLanguage(french.id, "fr");
     await localizedEngine.startMission(french.id);
+    for (const digit of "2222") await localizedEngine.submitDtmf(french.id, digit);
+    expect((await localizedEngine.getSession(french.id))?.status).toBe("puzzle_1");
     for (const digit of "3333") await localizedEngine.submitDtmf(french.id, digit);
     expect((await localizedEngine.getSession(french.id))?.status).toBe("puzzle_2");
     localizedEngine.dispose();
