@@ -87,3 +87,24 @@ Invalid values fail API startup with a configuration error. Twilio and Gemini in
 ## Dependency reproducibility
 
 The root `package-lock.json` covers all npm workspaces. Use `npm ci` for clean, deterministic installs in development and CI. Do not hand-edit the lockfile; regenerate it with npm when package manifests change.
+
+## Dashboard telemetry
+
+The dashboard is a read-only view of the Game Engine. Compose `buildApp` with a `telemetry` option using the exact same GameEngine instance as Twilio Voice/SMS:
+
+~~~ts
+const app = await buildApp({
+  voice: { engine, ...voiceOptions },
+  sms: { engine, ...smsOptions },
+  telemetry: {
+    engine,
+    accessToken: process.env.DASHBOARD_ACCESS_TOKEN!
+  }
+});
+~~~
+
+Set `DASHBOARD_ACCESS_TOKEN` to a random secret with at least 32 non-whitespace characters. The dashboard exchanges this secret over HTTPS for a 30-second, single-use WebSocket ticket; the long-lived secret is never placed in a URL or browser storage. The stream endpoint is `GET /dashboard/stream?ticket=...`; its request logging is disabled to prevent ticket leakage. The dashboard and API should share an origin in production. For local development, Vite proxies `/dashboard` to the API on port 3000.
+
+The dashboard displays only real Game Engine snapshots and observed provider callbacks. It does not seed sample sessions. Mission oxygen is rendered from the server-issued absolute deadline; the browser clock only interpolates the display and cannot modify game state. AI latency is measured around the configured voice prompt callback; voice interruption, language selection, SMS delivery and failure events are surfaced as observed by the API process.
+
+The current engine, session registry, and telemetry hub are in-memory and single-process. Dashboard telemetry therefore reflects only the API process that owns the active GameEngine. A multi-replica deployment requires shared state and fan-out before it can provide a global view.
