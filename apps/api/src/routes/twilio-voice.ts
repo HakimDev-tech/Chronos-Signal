@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { GameEngine } from "../game-engine/index.js";
-import { createConversationRelayTwiML, languageFromSelectionDigit, parseRelayMessage, type RelayTextMessage } from "../twilio/conversation-relay.js";
+import { createConversationRelayTwiML, languageCode, languageFromSelectionDigit, parseRelayMessage, type RelayTextMessage } from "../twilio/conversation-relay.js";
 import { validateTwilioSignature } from "../twilio/signature.js";
 
 export interface TwilioVoiceOptions {
@@ -105,7 +105,11 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
             const language = languageFromSelectionDigit(message.digit);
             if (language) {
               const result = await options.engine.selectLanguage(active.sessionId, language);
-              if (result.accepted) await options.onLanguageSelected?.({ sessionId: active.sessionId, callSid: active.callSid, language });
+              if (result.accepted) {
+                const code = languageCode(language);
+                socket.send(JSON.stringify({ type: "language", ttsLanguage: code, transcriptionLanguage: code }));
+                await options.onLanguageSelected?.({ sessionId: active.sessionId, callSid: active.callSid, language });
+              }
             }
           } else if (snapshot.status === "puzzle_1") {
             await options.engine.submitDtmf(active.sessionId, message.digit);
