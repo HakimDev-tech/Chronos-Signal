@@ -19,7 +19,8 @@ const environmentSchema = z.object({
   }, "must be an HTTPS origin").optional(),
   TWILIO_WEBSOCKET_URL: z.string().url().refine((value) => new URL(value).protocol === "wss:", "must use WSS").optional(),
   TWILIO_SMS_PUZZLE_CLUE: z.string().trim().min(1).max(1_600).optional(),
-  DASHBOARD_ACCESS_TOKEN: z.string().trim().min(32).optional()
+  DASHBOARD_ACCESS_TOKEN: z.string().trim().min(32).optional(),
+  DATABASE_URL: z.string().url().refine((value) => value.startsWith("postgres://") || value.startsWith("postgresql://"), "must be a PostgreSQL connection URL").optional()
 });
 
 export type Environment = z.infer<typeof environmentSchema>;
