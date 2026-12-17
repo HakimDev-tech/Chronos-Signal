@@ -29,6 +29,7 @@ export function createGeminiVoiceHandlers(input: {
     onPrompt: async ({ sessionId, text, sendText }) => {
       let snapshot = await input.engine.getSession(sessionId);
       if (!snapshot || !snapshot.language) return;
+      const language = snapshot.language;
       let navigationAccepted = false;
       if (snapshot.status === "puzzle_3") {
         const result = await input.engine.submitNavigation(sessionId, text);
@@ -39,13 +40,13 @@ export function createGeminiVoiceHandlers(input: {
       try {
         await input.dialogue.respond({
           sessionId,
-          language: snapshot.language,
+          language,
           context: { status: snapshot.status, remainingMs: snapshot.remainingMs },
           playerText: text,
           sendText
         });
       } catch {
-        sendText(fallback(snapshot.language), true);
+        sendText(fallback(language), true);
       }
     },
     onInterrupt: ({ sessionId }) => {
