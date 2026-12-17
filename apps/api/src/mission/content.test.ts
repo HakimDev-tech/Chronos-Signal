@@ -39,6 +39,7 @@ describe("production bilingual mission content", () => {
       const content = MISSION_CONTENT[language];
       expect(content.openingPrompt.length).toBeGreaterThan(100);
       expect(content.dtmfRetry.length).toBeGreaterThan(10);
+      expect(content.smsFallbackSpeech.length).toBeGreaterThan(50);
       expect(content.timeoutMessage.length).toBeGreaterThan(10);
       expect(content.disconnectedMessage.length).toBeGreaterThan(10);
       expect(content.objectives.briefing).toBeTruthy();
