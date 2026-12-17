@@ -50,8 +50,8 @@ export class GameEngine {
   private readonly now: () => number;
   private readonly createId: () => string;
   private readonly rules: GameRules;
-  private readonly onEvent?: (event: GameEvent) => void;
-  private readonly onEventError?: (error: unknown, event: GameEvent) => void;
+  private readonly onEvent: ((event: GameEvent) => void) | undefined;
+  private readonly onEventError: ((error: unknown, event: GameEvent) => void) | undefined;
 
   constructor(options: GameEngineOptions) {
     const { rules } = options;
