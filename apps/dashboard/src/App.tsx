@@ -39,6 +39,7 @@ export default function App() {
     try {
       const response = await fetch("/dashboard/session", {
         method: "POST",
+        cache: "no-store",
         headers: { authorization: "Bearer " + token }
       });
       if (response.status === 401) {
