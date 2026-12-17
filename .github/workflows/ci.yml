@@ -17,6 +17,22 @@ jobs:
   validate:
     name: Validate (Node.js ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: chronos
+          POSTGRES_PASSWORD: chronos
+          POSTGRES_DB: chronos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chronos -d chronos_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://chronos:chronos@localhost:5432/chronos_test
     strategy:
       fail-fast: false
       matrix:
