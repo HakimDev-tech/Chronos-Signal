@@ -45,7 +45,7 @@ Puzzle answer content is supplied through immutable `GameRules` at engine constr
 
 | Method | Valid phase | Validation |
 |---|---|---|
-| `submitDtmf(sessionId, key)` | `puzzle_1` | One DTMF character (0–9, *, #); incremental sequence matching with overlapping-prefix recovery |
+| `submitDtmf(sessionId, key)` | `puzzle_1` | One DTMF character (0–9, *, #); language-specific sequence selection with incremental matching and overlapping-prefix recovery |
 | `submitSms(sessionId, body)` | `puzzle_2` | Non-empty body up to 1,000 characters; trim, collapse whitespace, case-insensitive exact match |
 | `submitNavigation(sessionId, decision)` | `puzzle_3` | Non-empty decision up to 120 characters; trim, collapse whitespace, case-insensitive exact match |
 
@@ -68,7 +68,7 @@ Commands return an explicit accepted/rejected result and a snapshot. Unknown IDs
 
 Each session has an append-only in-memory event sequence. Events have a monotonic per-session sequence number, server timestamp, type, and small structured data object. SMS and navigation event payloads record body length only; raw player message content is not copied into the event stream.
 
-An optional event observer receives domain events. Observer exceptions are isolated from game state transitions; an optional error observer can report observer failures.
+The constructor event observer and the `subscribe(listener)` API receive domain events. Subscriptions return an unsubscribe function. Observer exceptions are isolated from game state transitions; an optional error observer can report observer failures.
 
 ## Concurrency and storage
 
@@ -76,9 +76,10 @@ All commands and reads for one session are serialized. Separate sessions have in
 
 The implementation uses an in-memory store, consistent with the MVP's single API replica. Process restart clears active sessions. Multi-instance coordination and durable persistence are intentionally deferred.
 
-## Current limitations / next integration work
+## Current limitations
 
-- Puzzle answers are injected configuration, not final narrative content. Final codes and wording must be agreed in the narrative/puzzle design before provider integration.
-- No HTTP endpoint, Twilio event adapter, Gemini tool, SMS webhook, or dashboard telemetry transport is wired in this phase.
+- Production answer rules are defined outside the engine in `apps/api/src/mission/content.ts`. English and French use different keypad sequences; SMS and navigation answers are language-neutral.
+- The engine remains provider-independent. Twilio, Gemini, and dashboard adapters live in the API composition layer.
 - Reconnection/resume is not implemented. A voice disconnect during an active mission is currently terminal.
-- The engine does not persist event history across process restarts.
+- The engine and event history are in memory; process restart clears active sessions.
+- The mission uses speech synthesis through ConversationRelay. Custom sound effects and recorded voice assets are not part of the current implementation.
