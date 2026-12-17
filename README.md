@@ -25,9 +25,9 @@ See [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Developme
 
 ## Project status
 
-**Current milestone:** Phase 5 — Twilio SMS puzzle adapter.
+**Current milestone:** Phase 6 — Dashboard telemetry.
 
-The repository contains the deterministic game engine, a signed Twilio ConversationRelay transport adapter, and a streaming Gemini dialogue adapter. Real provider credentials, public deployment, SMS integration, and dashboard telemetry remain outstanding.
+The repository contains the deterministic game engine, a signed Twilio ConversationRelay transport adapter, and a streaming Gemini dialogue adapter. Provider credentials, public deployment, and live phone/SMS verification remain outstanding. The dashboard now has an authenticated, read-only telemetry implementation awaiting CI and merge.
 
 ## Local development
 
