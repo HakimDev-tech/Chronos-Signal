@@ -3,4 +3,4 @@ export type {
   DashboardSession,
   DashboardSessionStatus,
   DashboardTelemetryEvent
-} from "../../../packages/contracts/src/index.js";
+} from "../../../packages/contracts/src/index";
