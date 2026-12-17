@@ -47,7 +47,7 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
       "Which relay must be CLOSED to reconnect MAIN BUS to LIFE SUPPORT?",
       "Reply with the relay ID only."
     ].join("\n"),
-    smsAccepted: "Relay accepted. Life support is back on the main bus. Stay with me; we need one final navigation decision.",
+    smsAccepted: "Relay accepted. Life support is back. NAV CHART: required approach 040 degrees. ORION 315 degrees / DEBRIS. VEGA 040 degrees / CLEAR. LYRA 180 degrees / POWER ANOMALY. Which beacon matches 040 degrees and the clear corridor? Say its name.",
     smsRejected: "Not quite. Trace MAIN BUS to LIFE SUPPORT and identify the open relay on that path. Reply with its ID.",
     dtmfRetry: "That sequence did not match the panel. Check the four labels and try again.",
     timeoutMessage: "The reserve has run out. I have lost life support. Mission failed.",
@@ -79,8 +79,8 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
       ],
       puzzle_3: [
         "The flight plan requires a 040-degree approach bearing.",
-        "The navigation chart lists ORION at 315 degrees near a debris field, VEGA at 040 degrees with a clear corridor, and LYRA at 180 degrees near a power anomaly.",
-        "Ask the operator to match the required bearing to the chart; do not state the beacon name."
+        "A navigation chart is sent by SMS after power is restored.",
+        "The flight plan requires a 040-degree approach. The operator must match that bearing to the clear corridor on the chart; do not state the beacon name."
       ],
       won: ["The Game Engine has confirmed all three puzzles and mission success."],
       lost: ["The Game Engine has confirmed that the mission deadline expired or the connection was lost."]
@@ -104,7 +104,7 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
       "Quel relais faut-il FERMER pour reconnecter le BUS PRINCIPAL au SYSTEME SURVIE ?",
       "Reponds uniquement avec l'identifiant du relais."
     ].join("\n"),
-    smsAccepted: "Relais valide. Le systeme de survie est de nouveau alimente par le bus principal. Reste avec moi : il reste une decision de navigation.",
+    smsAccepted: "Relais valide. Le systeme de survie est retabli. CARTE NAV : cap requis 040 degres. ORION 315 degres / DEBRIS. VEGA 040 degres / LIBRE. LYRA 180 degres / ANOMALIE ELECTRIQUE. Quel balisage correspond au cap 040 et au couloir libre ? Dis son nom.",
     smsRejected: "Pas encore. Suis le BUS PRINCIPAL jusqu'au SYSTEME SURVIE et repere le relais ouvert sur ce trajet. Reponds avec son identifiant.",
     dtmfRetry: "Cette sequence ne correspond pas au clavier. Verifie les quatre libelles et recommence.",
     timeoutMessage: "La reserve est epuisee. J'ai perdu le systeme de survie. Mission echouee.",
@@ -136,8 +136,8 @@ export const MISSION_CONTENT: Readonly<Record<Language, MissionLanguageContent>>
       ],
       puzzle_3: [
         "Le plan de vol exige un cap d'approche de 040 degres.",
-        "La carte indique ORION a 315 degres pres d'un champ de debris, VEGA a 040 degres avec un couloir libre, et LYRA a 180 degres pres d'une anomalie electrique.",
-        "Demande a l'operateur de faire correspondre le cap requis avec la carte ; ne donne pas le nom du balisage."
+        "Une carte de navigation est envoyee par SMS apres le retablissement du courant.",
+        "Le plan de vol exige un cap d'approche de 040 degres. L'operateur doit faire correspondre ce cap au couloir libre de la carte ; ne donne pas le nom du balisage."
       ],
       won: ["Le Game Engine a confirme la resolution des trois enigmes et la reussite de la mission."],
       lost: ["Le Game Engine a confirme que le delai est expire ou que la liaison est perdue."]
