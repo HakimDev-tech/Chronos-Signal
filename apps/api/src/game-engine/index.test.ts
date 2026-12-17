@@ -22,7 +22,24 @@ describe("GameEngine", () => {
       rules,
       onEvent: (event) => events.push(event),
       createId: () => `session-${++nextId}`
+    
+  it("notifies independent telemetry subscribers without replacing the original event observer", async () => {
+    const observed: string[] = [];
+    const engine = new GameEngine({
+      rules: { airlockSequence: "1973", powerCoreAnswer: "NOVA-7", navigationAnswer: "VECTOR B" },
+      onEvent: (event) => observed.push("primary:" + event.type)
     });
+    const subscribed: string[] = [];
+    const unsubscribe = engine.subscribe((event) => subscribed.push(event.type));
+    const session = await engine.createSession();
+    expect(observed).toContain("primary:session_created");
+    expect(subscribed).toEqual(["session_created"]);
+    unsubscribe();
+    await engine.selectLanguage(session.id, "en");
+    expect(subscribed).toEqual(["session_created"]);
+    engine.dispose();
+  });
+});
   });
 
   afterEach(() => {
