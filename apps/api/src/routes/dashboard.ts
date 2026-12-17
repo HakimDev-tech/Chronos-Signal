@@ -75,6 +75,7 @@ export async function registerDashboardRoutes(app: FastifyInstance, options: Das
     throw new Error("Dashboard access token must contain at least 32 characters.");
   }
 
+  const accessToken = options.accessToken.trim();
   const tickets = new DashboardTicketStore();
   const attempts = new Map<string, { windowStartedAt: number; count: number }>();
 
@@ -99,7 +100,7 @@ export async function registerDashboardRoutes(app: FastifyInstance, options: Das
     }
 
     const token = dashboardSessionFromHeader(request.headers.authorization);
-    if (!token || !constantTimeEqual(options.accessToken, token)) {
+    if (!token || !constantTimeEqual(accessToken, token)) {
       return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Dashboard authentication required" } });
     }
     const ticket = tickets.issue();
