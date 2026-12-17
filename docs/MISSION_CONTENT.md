@@ -45,7 +45,7 @@ Reponds uniquement avec l'identifiant du relais.
 
 The accepted answer is **K2**: it is the open relay interrupting the main-bus path. K3 is on the separate closed backup path and is not the target.
 
-The inbound webhook submits the raw message only to GameEngine.submitSms. A wrong answer receives a localized SMS hint. A correct answer advances the session and returns a second SMS containing the navigation chart.
+The inbound webhook submits the raw message only to GameEngine.submitSms. A wrong answer receives a localized SMS hint. A correct answer advances the session and returns a second SMS containing the navigation chart. If outbound SMS delivery fails, Elias reads the schematic aloud so the player can still reply by SMS; if the active call cannot be correlated to a player number, the mission is terminated rather than pretending the clue was delivered.
 
 ## Puzzle 3 — Navigation decision (spoken)
 
