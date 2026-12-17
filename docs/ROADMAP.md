@@ -27,9 +27,9 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [x] Add a minimal GitHub Actions validation workflow.
 - [ ] Install dependencies and generate a committed package lockfile.
 - [ ] Run typecheck, tests, and production builds in a real Node/npm environment.
-- [ ] Confirm CI passes on the pull request.
+- [ ] Confirm CI passes on the default branch.
 
-**Status:** Implementation scaffold committed to the Phase 1 branch. Exit criteria are not yet met: dependency installation, lockfile generation, and real build/test validation remain outstanding.
+**Status:** Application foundation merged into `main` in commit `e84dcbdb91b99f39de892fc928001f54769ea488`. The current execution environment cannot reach the npm registry or GitHub from a local shell. The CI workflow is committed, but no workflow run is visible yet. Phase 1 remains open until the checks below are verified.
 
 **Exit criteria:** clean install, reproducible development startup, health check, passing tests, and green CI.
 
