@@ -13,8 +13,13 @@ function fallback(language: Language): string {
 export function createGeminiVoiceHandlers(input: {
   readonly engine: GameEngine;
   readonly dialogue: GeminiDialogue;
-}): Pick<TwilioVoiceOptions, "onLanguageSelected" | "onPrompt" | "onInterrupt" | "onSessionEnded"> {
+}): Pick<TwilioVoiceOptions, "onLanguageSelected" | "onPrompt" | "onInterrupt" | "onSessionConnected" | "onSessionEnded"> {
   return {
+    onSessionConnected: async ({ sessionId }) => {
+      const snapshot = await input.engine.getSession(sessionId);
+      if (!snapshot?.language || snapshot.status === "closed" || snapshot.status === "lost") return;
+      input.dialogue.resumeSession({ sessionId, language: snapshot.language });
+    },
     onLanguageSelected: async ({ sessionId, language, sendText }) => {
       const snapshot = await input.engine.getSession(sessionId);
       if (!snapshot || snapshot.status !== "briefing") return;
