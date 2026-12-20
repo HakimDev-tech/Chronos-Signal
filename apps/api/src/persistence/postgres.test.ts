@@ -64,6 +64,32 @@ describe.skipIf(!databaseUrl)("PostgresGameStore integration", () => {
     await first.unregister(callSid);
   });
 
+  it("prunes expired SMS idempotency, response, and call-binding records", async () => {
+    const now = Date.now();
+    const messageSid = `SM${randomUUID().replaceAll("-", "").slice(0, 32)}`;
+    const responseSid = `SM${randomUUID().replaceAll("-", "").slice(0, 32)}`;
+    const callSid = `CA${randomUUID().replaceAll("-", "").slice(0, 32)}`;
+    await pool.query(
+      "INSERT INTO processed_sms (message_sid,session_id,expires_at) VALUES ($1,NULL,$2)",
+      [messageSid, now - 1]
+    );
+    await pool.query(
+      "INSERT INTO twilio_sms_responses (message_sid,response_body,expires_at) VALUES ($1,$2,$3)",
+      [responseSid, "<Response/>", now - 1]
+    );
+    await pool.query(
+      "INSERT INTO twilio_session_bindings (call_sid,session_id,player_number,twilio_number,created_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6)",
+      [callSid, randomUUID(), "+15550001111", "+15550002222", now - 10, now - 1]
+    );
+
+    const pruned = await store.pruneExpiredRecords(now);
+    expect(pruned.processedSms).toBeGreaterThanOrEqual(1);
+    expect(pruned.smsResponses).toBeGreaterThanOrEqual(1);
+    expect(pruned.sessionBindings).toBeGreaterThanOrEqual(1);
+    expect(await store.getSmsResponse(responseSid)).toBeNull();
+    expect(await store.getBinding("call_sid", callSid)).toBeNull();
+  });
+
   it("reserves a Twilio MessageSid atomically with the session mutation", async () => {
     const id = randomUUID();
     await store.create({
