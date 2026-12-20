@@ -57,7 +57,7 @@ The engine must not depend on Twilio SDK types, Gemini SDK types, or UI componen
 ### AI Dialogue Service
 - Generates Elias's spoken dialogue in the selected session language.
 - Receives a minimal, current game-context snapshot.
-- Can request only explicitly allowed actions through a narrow tool interface.
+- Has no tools and cannot invoke game actions. Player speech is normalized by the voice adapter and submitted to the deterministic Game Engine.
 
 The model cannot set or extend the timer, validate puzzle answers, mutate session state, or declare a win/loss. Every proposed action is validated and executed by backend application logic.
 
@@ -113,19 +113,15 @@ Puzzle content, accepted answers, hints, retry rules, and transitions are define
 
 ## 6. Data and persistence baseline
 
-MVP deployment begins as a single backend instance with isolated in-memory active sessions. This avoids introducing a database before the game model is proven.
+The production runtime uses PostgreSQL as the durable session and event store. State-changing commands lock the session row, apply the deterministic domain operation, and persist the updated snapshot and emitted events in one transaction. The absolute mission deadline is persisted and reconciled by the runtime, so process restarts do not reset the 165-second timer. Twilio call bindings, processed SMS identifiers, and cached webhook responses are also persisted to preserve correlation and idempotency across restarts and replicas.
 
-Consequences:
-- A process restart terminates active sessions.
-- Horizontal scaling is not supported by the initial in-memory session store.
-- The session-store interface must keep the Game Engine independent of its storage implementation.
-- Add Redis or a durable database only if deployment or reliability requirements justify it.
+The in-memory store and registry remain available for isolated unit and adapter tests. Production Twilio integrations require DATABASE_URL; the server refuses to start the complete mission without it. PostgreSQL is a runtime dependency, not a reason to make the game engine depend on SQL.
 
 No credentials belong in source control. Phone numbers and message contents must be excluded or redacted from routine logs.
 
 ## 7. Security requirements
 
-- Verify Twilio webhook signatures using the official SDK and the correct externally visible URL.
+- Verify Twilio webhook signatures using the official Twilio SDK validator and the exact externally visible HTTPS URL; never derive the validation host from untrusted proxy headers.
 - Validate inbound payloads at the transport boundary.
 - Treat inbound SMS as untrusted input.
 - Correlate inbound messages to active sessions without relying only on sender phone number.
@@ -144,13 +140,13 @@ Measure latency by stage. Do not label model generation time as end-to-end voice
 
 ## 9. Deployment topology
 
-Initial target:
-- One Node.js API process with public HTTPS/WSS ingress.
-- Dashboard built as a static frontend and served from a static host or API static hosting layer.
-- Twilio webhooks point to the public API URL.
-- One backend replica while active sessions are held in memory.
-
-The hosting provider is not selected in Phase 0. Selection must account for WebSocket support, process sleep/idle behavior, deployment limits, region/latency, and cost.
+Production target:
+- A long-running Node.js API process with public HTTPS and WSS ingress; the selected host must support WebSocket upgrades and must not suspend active mission connections because of idle HTTP traffic.
+- The built React dashboard and API are served from the same origin by the packaged container.
+- Managed PostgreSQL provides durable sessions, ordered domain events, Twilio call correlation, and SMS idempotency. The database should be in the same or a nearby region and use TLS, backups, and appropriate connection limits.
+- Twilio webhooks point to the public HTTPS origin; ConversationRelay connects to the corresponding WSS endpoint.
+- The runtime supports shared PostgreSQL-backed state across API replicas, but production replica count and connection pooling must be load-tested before scaling.
+- Hosting provider selection is deliberately independent of the application architecture. Evaluate WebSocket support, process lifetime, region/latency, database networking, observability, deployment rollback, and total cost.
 
 ## 10. Explicit non-goals for the MVP
 
