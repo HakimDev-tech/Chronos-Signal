@@ -47,8 +47,19 @@ async function startServer(): Promise<void> {
     }
     const database = new Pool({ connectionString: environment.DATABASE_URL, max: 10, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
     const persistence = new PostgresGameStore(database);
-    try { await persistence.initialize(); }
-    catch (error) { await database.end(); throw error; }
+    try {
+      await persistence.initialize();
+      await persistence.pruneExpiredRecords(Date.now());
+    } catch (error) {
+      await database.end();
+      throw error;
+    }
+    const retentionPruner = setInterval(() => {
+      void persistence.pruneExpiredRecords(Date.now()).catch((error: unknown) => {
+        console.error("PostgreSQL retention cleanup failed", error);
+      });
+    }, 15 * 60_000);
+    retentionPruner.unref();
     const engine = new GameEngine({ rules: PRODUCTION_GAME_RULES, store: persistence });
     await engine.initializeEventCursor();
     const eventPoller = setInterval(() => {
@@ -99,6 +110,7 @@ async function startServer(): Promise<void> {
       app.addHook("onClose", async () => {
         clearInterval(deadlineReconciler);
         clearInterval(eventPoller);
+        clearInterval(retentionPruner);
         telemetry.close();
         engine.dispose();
         await database.end();
@@ -106,6 +118,7 @@ async function startServer(): Promise<void> {
     } catch (error) {
       clearInterval(deadlineReconciler);
       clearInterval(eventPoller);
+      clearInterval(retentionPruner);
       telemetry.close();
       engine.dispose();
       await database.end();
