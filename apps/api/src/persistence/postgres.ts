@@ -1,6 +1,9 @@
 import type { Pool } from "pg";
 import type { GameEvent, SessionStatus } from "../game-engine/types.js";
 
+const PROCESSED_SMS_TTL_MS = 24 * 60 * 60_000;
+const EVENT_WRITER_LOCK = [1_128_813_135, 1_397_703_987] as const;
+
 export interface PersistedSession {
   id: string;
   status: SessionStatus;
@@ -53,8 +56,15 @@ export class PostgresGameStore {
       CREATE TABLE IF NOT EXISTS processed_sms (
         message_sid text PRIMARY KEY,
         session_id text,
-        processed_at timestamptz NOT NULL DEFAULT now()
+        processed_at timestamptz NOT NULL DEFAULT now(),
+        expires_at bigint NOT NULL
       );
+      ALTER TABLE processed_sms ADD COLUMN IF NOT EXISTS expires_at bigint;
+      UPDATE processed_sms
+        SET expires_at = (extract(epoch FROM processed_at) * 1000)::bigint + 86400000
+        WHERE expires_at IS NULL;
+      ALTER TABLE processed_sms ALTER COLUMN expires_at SET NOT NULL;
+      CREATE INDEX IF NOT EXISTS processed_sms_expiry_idx ON processed_sms (expires_at);
       CREATE TABLE IF NOT EXISTS twilio_session_bindings (
         call_sid text PRIMARY KEY,
         session_id text NOT NULL UNIQUE,
@@ -81,6 +91,12 @@ export class PostgresGameStore {
         `INSERT INTO game_sessions (id,status,deadline_at,state,created_at) VALUES ($1,$2,$3,$4::jsonb,$5)`,
         [session.id, session.status, session.deadlineAt, JSON.stringify(serializable(session)), session.createdAt]
       );
+      if (session.events.length > 0) {
+        // Sequence values are allocated before commit. Serialize event-writing
+        // transactions so a later committed ID can never leapfrog an earlier
+        // still-uncommitted ID and make polling cursors skip an event.
+        await client.query("SELECT pg_advisory_xact_lock($1, $2)", EVENT_WRITER_LOCK);
+      }
       for (const event of session.events) {
         await client.query("INSERT INTO game_events (session_id,sequence,event) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING", [session.id, event.sequence, JSON.stringify(event)]);
       }
@@ -108,8 +124,8 @@ export class PostgresGameStore {
       }
       if (messageSid) {
         const inserted = await client.query(
-          "INSERT INTO processed_sms (message_sid,session_id) VALUES ($1,$2) ON CONFLICT (message_sid) DO NOTHING RETURNING message_sid",
-          [messageSid, sessionId]
+          "INSERT INTO processed_sms (message_sid,session_id,expires_at) VALUES ($1,$2,$3) ON CONFLICT (message_sid) DO NOTHING RETURNING message_sid",
+          [messageSid, sessionId, Date.now() + PROCESSED_SMS_TTL_MS]
         );
         if (!inserted.rowCount) {
           await client.query("COMMIT");
@@ -120,6 +136,10 @@ export class PostgresGameStore {
       const previousEventCount = session.events.length;
       const value = operation(session);
       const committedEvents = session.events.slice(previousEventCount);
+      if (committedEvents.length > 0) {
+        // Keep the global bigserial event ID order consistent with commit order.
+        await client.query("SELECT pg_advisory_xact_lock($1, $2)", EVENT_WRITER_LOCK);
+      }
       for (const event of committedEvents) {
         await client.query("INSERT INTO game_events (session_id,sequence,event) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING", [sessionId, event.sequence, JSON.stringify(event)]);
       }
@@ -203,8 +223,8 @@ export class PostgresGameStore {
 
   async claimUnmatchedSms(messageSid: string): Promise<boolean> {
     const result = await this.pool.query(
-      "INSERT INTO processed_sms (message_sid,session_id) VALUES ($1,NULL) ON CONFLICT (message_sid) DO NOTHING RETURNING message_sid",
-      [messageSid]
+      "INSERT INTO processed_sms (message_sid,session_id,expires_at) VALUES ($1,NULL,$2) ON CONFLICT (message_sid) DO NOTHING RETURNING message_sid",
+      [messageSid, Date.now() + PROCESSED_SMS_TTL_MS]
     );
     return Boolean(result.rowCount);
   }
@@ -221,6 +241,34 @@ export class PostgresGameStore {
       `INSERT INTO twilio_sms_responses (message_sid,response_body,expires_at) VALUES ($1,$2,$3)
        ON CONFLICT (message_sid) DO NOTHING`, [messageSid, responseBody, Date.now() + ttlMs]
     );
+  }
+
+  async pruneExpiredRecords(now = Date.now(), batchSize = 1_000): Promise<{
+    processedSms: number;
+    smsResponses: number;
+    sessionBindings: number;
+  }> {
+    if (!Number.isSafeInteger(now) || now < 0) throw new Error("Prune timestamp must be a non-negative safe integer.");
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10_000) {
+      throw new Error("Prune batch size must be between 1 and 10000.");
+    }
+    const deleteBatch = async (table: "processed_sms" | "twilio_sms_responses" | "twilio_session_bindings"): Promise<number> => {
+      const result = await this.pool.query(
+        `WITH expired AS (
+          SELECT ctid FROM ${table} WHERE expires_at <= $1 LIMIT $2
+        )
+        DELETE FROM ${table} AS target USING expired
+        WHERE target.ctid = expired.ctid`,
+        [now, batchSize]
+      );
+      return result.rowCount ?? 0;
+    };
+    const [processedSms, smsResponses, sessionBindings] = await Promise.all([
+      deleteBatch("processed_sms"),
+      deleteBatch("twilio_sms_responses"),
+      deleteBatch("twilio_session_bindings")
+    ]);
+    return { processedSms, smsResponses, sessionBindings };
   }
 
   async close(): Promise<void> { await this.pool.end(); }
