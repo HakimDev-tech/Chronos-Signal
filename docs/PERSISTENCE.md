@@ -13,7 +13,7 @@ Event inserts acquire a transaction-scoped PostgreSQL advisory lock before alloc
 
 Each state-changing engine command acquires a PostgreSQL row lock (`SELECT ... FOR UPDATE`), applies domain rules, persists the new snapshot and event rows, and commits as one transaction. The 165-second deadline is stored as an absolute timestamp; API replicas reconcile overdue sessions from PostgreSQL and every command/read also checks the deadline under the row lock. No local timer is authoritative in database mode.
 
-The dashboard telemetry hub receives committed events through a short database polling loop, so a call handled by one replica remains observable from another. Keep `DATABASE_URL` private and use a managed PostgreSQL service with TLS, backups, connection limits, and a pooled endpoint for serverless deployments.
+The dashboard telemetry hub receives committed events through a short database polling loop, so a call handled by one replica remains observable from another. Gemini conversation turns are intentionally ephemeral and are not written to PostgreSQL; after a process replacement or reconnect to another replica, Elias is reinitialized from the authoritative game snapshot without the previous transcript. Keep `DATABASE_URL` private and use a managed PostgreSQL service with TLS, backups, connection limits, and a pooled endpoint for serverless deployments.
 
 CI starts an isolated PostgreSQL 16 service and runs the persistence integration tests, including concurrent mutation, MessageSid idempotency, restart/state restoration, cross-instance event delivery, and Twilio call correlation.
 

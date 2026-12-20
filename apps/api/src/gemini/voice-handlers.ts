@@ -13,8 +13,22 @@ function fallback(language: Language): string {
 export function createGeminiVoiceHandlers(input: {
   readonly engine: GameEngine;
   readonly dialogue: GeminiDialogue;
-}): Pick<TwilioVoiceOptions, "onLanguageSelected" | "onPrompt" | "onInterrupt" | "onSessionEnded"> {
+}): Pick<TwilioVoiceOptions, "onLanguageSelected" | "onPrompt" | "onInterrupt" | "onSessionConnected" | "onSessionEnded"> {
   return {
+    onSessionConnected: async ({ sessionId }) => {
+      let snapshot = await input.engine.getSession(sessionId);
+      if (!snapshot?.language || snapshot.status === "closed" || snapshot.status === "lost") return;
+      // If the process disappeared after language selection but before the
+      // briefing completed, resume the authoritative mission rather than leave
+      // the call stranded in the pre-mission briefing state.
+      if (snapshot.status === "briefing") {
+        await input.engine.startMission(sessionId);
+        snapshot = await input.engine.getSession(sessionId);
+      }
+      if (snapshot?.language && snapshot.status !== "closed" && snapshot.status !== "lost") {
+        input.dialogue.resumeSession({ sessionId, language: snapshot.language });
+      }
+    },
     onLanguageSelected: async ({ sessionId, language, sendText }) => {
       const snapshot = await input.engine.getSession(sessionId);
       if (!snapshot || snapshot.status !== "briefing") return;

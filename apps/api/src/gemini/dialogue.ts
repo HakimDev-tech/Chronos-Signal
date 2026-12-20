@@ -101,6 +101,21 @@ export class GeminiDialogue {
     }
   }
 
+  /**
+   * Recreate an ephemeral dialogue after a process restart or a relay reconnect
+   * handled by another API replica. Mission state remains authoritative in the
+   * GameEngine; prior transcript turns are intentionally not persisted.
+   */
+  resumeSession(input: { readonly sessionId: string; readonly language: Language }): void {
+    if (this.sessions.has(input.sessionId)) return;
+    this.sessions.set(input.sessionId, {
+      turns: [],
+      controller: null,
+      generation: 0,
+      interrupted: false
+    });
+  }
+
   async beginSession(input: {
     readonly sessionId: string;
     readonly language: Language;
