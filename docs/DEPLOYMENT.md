@@ -104,7 +104,7 @@ A green health check alone does not certify a playable mission.
 
 ## Operations
 
-**Restart:** use the hosting provider's restart action. The process handles SIGTERM/SIGINT, closes Fastify, stops event/deadline polling, and closes PostgreSQL connections. Active WebSockets disconnect; clients must reconnect and hydrate from persisted state.
+**Restart:** use the hosting provider's restart action. The process handles SIGTERM/SIGINT, closes Fastify, stops event/deadline polling, and closes PostgreSQL connections. Active WebSockets disconnect; clients must reconnect and hydrate from persisted state. Gemini dialogue history is intentionally ephemeral: after process replacement Elias resumes from the current authoritative game snapshot, without the previous transcript.
 
 **Rollback:** deploy or promote the last known-good image. Keep database changes backward-compatible across the rollback window. Do not reverse an incompatible schema change without a reviewed recovery plan.
 
