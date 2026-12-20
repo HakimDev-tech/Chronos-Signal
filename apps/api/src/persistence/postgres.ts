@@ -95,7 +95,7 @@ export class PostgresGameStore {
         // Sequence values are allocated before commit. Serialize event-writing
         // transactions so a later committed ID can never leapfrog an earlier
         // still-uncommitted ID and make polling cursors skip an event.
-        await client.query("SELECT pg_advisory_xact_lock($1, $2)", EVENT_WRITER_LOCK);
+        await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...EVENT_WRITER_LOCK]);
       }
       for (const event of session.events) {
         await client.query("INSERT INTO game_events (session_id,sequence,event) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING", [session.id, event.sequence, JSON.stringify(event)]);
@@ -138,7 +138,7 @@ export class PostgresGameStore {
       const committedEvents = session.events.slice(previousEventCount);
       if (committedEvents.length > 0) {
         // Keep the global bigserial event ID order consistent with commit order.
-        await client.query("SELECT pg_advisory_xact_lock($1, $2)", EVENT_WRITER_LOCK);
+        await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...EVENT_WRITER_LOCK]);
       }
       for (const event of committedEvents) {
         await client.query("INSERT INTO game_events (session_id,sequence,event) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING", [sessionId, event.sequence, JSON.stringify(event)]);
