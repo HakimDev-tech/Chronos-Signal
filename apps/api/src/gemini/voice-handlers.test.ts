@@ -40,7 +40,7 @@ describe("Gemini voice handlers", () => {
       rules: { airlockSequence: "1973", powerCoreAnswer: "fixture", navigationAnswer: "fixture" },
       createId: () => "resumed-voice-session"
     });
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(eventStream("I am back on the line. We need to continue."));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(eventStream("I am back on the line and ready to continue."));
     const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
     const handlers = createGeminiVoiceHandlers({ engine, dialogue });
     const sendText = vi.fn();
