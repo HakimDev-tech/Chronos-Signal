@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { GameEvent, SessionStatus } from "../game-engine/types.js";
+import type { GameCommandResult, GameEvent, SessionStatus } from "../game-engine/types.js";
 
 const PROCESSED_SMS_TTL_MS = 24 * 60 * 60_000;
 const EVENT_WRITER_LOCK = [1_128_813_135, 1_397_703_987] as const;
@@ -57,9 +57,11 @@ export class PostgresGameStore {
         message_sid text PRIMARY KEY,
         session_id text,
         processed_at timestamptz NOT NULL DEFAULT now(),
-        expires_at bigint NOT NULL
+        expires_at bigint NOT NULL,
+        result jsonb
       );
       ALTER TABLE processed_sms ADD COLUMN IF NOT EXISTS expires_at bigint;
+      ALTER TABLE processed_sms ADD COLUMN IF NOT EXISTS result jsonb;
       UPDATE processed_sms
         SET expires_at = (extract(epoch FROM processed_at) * 1000)::bigint + 86400000
         WHERE expires_at IS NULL;
@@ -128,8 +130,16 @@ export class PostgresGameStore {
           [messageSid, sessionId, Date.now() + PROCESSED_SMS_TTL_MS]
         );
         if (!inserted.rowCount) {
+          const previous = await client.query<{ result: unknown }>(
+            "SELECT result FROM processed_sms WHERE message_sid=$1 AND session_id=$2",
+            [messageSid, sessionId]
+          );
+          const stored = previous.rows[0]?.result;
+          const value = stored === null || stored === undefined
+            ? null
+            : (typeof stored === "string" ? JSON.parse(stored) : stored) as T;
           await client.query("COMMIT");
-          return { found: true, duplicate: true, value: null, events: [] };
+          return { found: true, duplicate: true, value, events: [] };
         }
       }
       const session = decodeSession(selected.rows[0]!.state);
@@ -147,6 +157,12 @@ export class PostgresGameStore {
         `UPDATE game_sessions SET status=$2, deadline_at=$3, state=$4::jsonb, updated_at=now() WHERE id=$1`,
         [sessionId, session.status, session.deadlineAt, JSON.stringify(serializable(session))]
       );
+      if (messageSid) {
+        await client.query(
+          "UPDATE processed_sms SET result=$2::jsonb WHERE message_sid=$1 AND session_id=$3",
+          [messageSid, JSON.stringify(value), sessionId]
+        );
+      }
       await client.query("COMMIT");
       return { found: true, duplicate: false, value, events: committedEvents };
     } catch (error) {
@@ -227,6 +243,16 @@ export class PostgresGameStore {
       [messageSid, Date.now() + PROCESSED_SMS_TTL_MS]
     );
     return Boolean(result.rowCount);
+  }
+
+  async getProcessedSmsResult(messageSid: string): Promise<GameCommandResult | null> {
+    const result = await this.pool.query<{ result: unknown }>(
+      "SELECT result FROM processed_sms WHERE message_sid=$1 AND expires_at>$2 AND result IS NOT NULL",
+      [messageSid, Date.now()]
+    );
+    const value = result.rows[0]?.result;
+    if (value === undefined || value === null) return null;
+    return (typeof value === "string" ? JSON.parse(value) : value) as GameCommandResult;
   }
 
   async getSmsResponse(messageSid: string): Promise<string | null> {
