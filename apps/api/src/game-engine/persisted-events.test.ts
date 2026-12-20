@@ -45,6 +45,36 @@ describe("GameEngine persisted event publication", () => {
     engine.dispose();
   });
 
+  it("does not replay historical events when reading a restored session", async () => {
+    const historicalEvent = {
+      sequence: 1,
+      sessionId: "restored-session",
+      type: "session_created" as const,
+      occurredAt: 1_000,
+      data: {}
+    };
+    const persisted: PersistedSession = {
+      id: "restored-session", status: "created", language: null, createdAt: 1_000,
+      missionStartedAt: null, deadlineAt: null, terminalReason: null, airlockInput: "",
+      powerCoreSolved: false, navigationSolved: false, events: [historicalEvent],
+      timer: null, timerGeneration: 0
+    };
+    const store = {
+      withSession: async <T>(
+        _sessionId: string,
+        operation: (session: PersistedSession) => T
+      ) => ({ found: true, duplicate: false, value: operation(persisted), events: [] })
+    } as unknown as PostgresGameStore;
+    const engine = new GameEngine({ rules, store });
+    const received: string[] = [];
+    engine.subscribe((event) => received.push(event.type));
+
+    await engine.getSession(persisted.id);
+
+    expect(received).toEqual([]);
+    engine.dispose();
+  });
+
   it("publishes state-change events only after the database transaction resolves", async () => {
     let persisted!: PersistedSession;
     let finishCommit!: () => void;
@@ -55,9 +85,11 @@ describe("GameEngine persisted event publication", () => {
         _sessionId: string,
         operation: (session: PersistedSession) => T
       ) => {
+        const previousEventCount = persisted.events.length;
         const value = operation(persisted);
+        const events = persisted.events.slice(previousEventCount);
         await commitGate;
-        return { found: true, duplicate: false, value };
+        return { found: true, duplicate: false, value, events };
       }
     } as unknown as PostgresGameStore;
     const engine = new GameEngine({ rules, store });
