@@ -15,6 +15,8 @@ Each state-changing engine command acquires a PostgreSQL row lock (`SELECT ... F
 
 The dashboard telemetry hub receives committed events through a short database polling loop, so a call handled by one replica remains observable from another. Gemini conversation turns are intentionally ephemeral and are not written to PostgreSQL; after a process replacement or reconnect to another replica, Elias is reinitialized from the authoritative game snapshot without the previous transcript. Keep `DATABASE_URL` private and use a managed PostgreSQL service with TLS, backups, connection limits, and a pooled endpoint for serverless deployments.
 
+Twilio `MessageSid` idempotency and the original game-command result are committed in the same PostgreSQL transaction. If the process stops before rendering or caching the webhook's TwiML response, a retry reconstructs the same localized reply from the durable result without applying the SMS twice. The rendered response cache is an optimization; the transactionally stored command result is the recovery source of truth.
+
 CI starts an isolated PostgreSQL 16 service and runs the persistence integration tests, including concurrent mutation, MessageSid idempotency, restart/state restoration, cross-instance event delivery, and Twilio call correlation.
 
 The in-memory engine and registry remain available only for isolated unit tests and local adapter tests. Do not enable live Twilio mission integrations without `DATABASE_URL`.
