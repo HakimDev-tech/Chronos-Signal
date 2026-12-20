@@ -35,6 +35,40 @@ describe("Gemini voice handlers", () => {
     }
   });
 
+  it("reinitializes Gemini dialogue after a relay reconnect or process replacement", async () => {
+    const engine = new GameEngine({
+      rules: { airlockSequence: "1973", powerCoreAnswer: "fixture", navigationAnswer: "fixture" },
+      createId: () => "resumed-voice-session"
+    });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(eventStream("I am back on the line. We need to continue."));
+    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
+    const handlers = createGeminiVoiceHandlers({ engine, dialogue });
+    const sendText = vi.fn();
+    try {
+      await engine.createSession();
+      await engine.selectLanguage("resumed-voice-session", "en");
+      await engine.startMission("resumed-voice-session");
+
+      await handlers.onSessionConnected?.({
+        sessionId: "resumed-voice-session",
+        callSid: "CA-RECONNECTED"
+      });
+      await handlers.onPrompt?.({
+        sessionId: "resumed-voice-session",
+        callSid: "CA-RECONNECTED",
+        text: "Elias, can you hear me?",
+        language: "en-US",
+        sendText
+      });
+
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(sendText).toHaveBeenLastCalledWith("I am back on the line. We need to continue.", true);
+      expect((await engine.getSession("resumed-voice-session"))?.status).toBe("puzzle_1");
+    } finally {
+      engine.dispose();
+    }
+  });
+
   it("does not expose a model tool surface that can mutate game state", async () => {
     const engine = new GameEngine({
       rules: { airlockSequence: "1973", powerCoreAnswer: "fixture", navigationAnswer: "fixture" },
