@@ -77,13 +77,13 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 
 ## Phase 5 — SMS puzzle
 - [x] Implement outbound clue delivery through the Twilio Messages API.
-- [x] Verify inbound Twilio webhook signatures using the existing validator and complete form parameter set.
+- [x] Verify inbound Twilio webhook signatures with the official Twilio SDK validator and the complete form parameter set.
 - [x] Correlate inbound messages to active sessions by CallSid and exact E.164 phone pair.
 - [x] Deduplicate provider retries by MessageSid, including concurrent duplicate requests.
 - [x] Validate responses through GameEngine.submitSms.
 - [x] Test invalid signatures, delayed messages, duplicate retries, wrong answers, and out-of-session senders.
 
-**Status:** Adapter implementation complete and merged in [PR #11](https://github.com/HakimDev-tech/Chronos-Signal/pull/11), commit `b07311d3e4e170660768c6a7990ccdd9e6968358`. GitHub Actions run [50119257196](https://github.com/HakimDev-tech/Chronos-Signal/actions/runs/50119257196) passed clean installation, typecheck, 66 tests, and production builds on Node.js 22 and 24. Outbound clue text remains injected configuration; no production schematic or answer is hardcoded. The session registry is process-local with a 10-minute TTL; inbound MessageSid deduplication is process-local with a 24-hour TTL and bounded capacity. Twilio API responses are mocked in automated tests; live account/carrier delivery and public webhook verification remain untested. The existing custom signature validator should be replaced with Twilio's official SDK RequestValidator before public launch.
+**Status:** Voice and SMS adapters are implemented. The current runtime uses the official Twilio SDK request validator. Production mode uses PostgreSQL-backed call/session bindings, MessageSid reservations, and cached TwiML responses to preserve correlation and idempotency across restarts and replicas; bounded in-memory implementations remain for isolated tests. Outbound clue text is injected configuration. CI exercises mocked provider responses and persistence behavior; live carrier delivery and public webhook verification remain release gates.
 
 **Exit criteria:** SMS puzzle transport is integrated and deterministic under normal, duplicate, delayed, invalid, and out-of-session scenarios. Live carrier delivery is verified during Phase 9 deployment.
 
@@ -121,26 +121,27 @@ A phase is complete only when its exit criteria are met and recorded. Writing co
 - [ ] Measure caller-perceived end-to-end voice latency on a deployed real phone call (requires Phase 9 public Twilio/Gemini configuration).
 - [x] Resolve reliability defects found in the automated scenarios.
 
-**Status:** Complete for automated domain and adapter scenarios. Merged in [PR #17](https://github.com/HakimDev-tech/Chronos-Signal/pull/17), commit `870cdbb4c79520c9ced894e37ad2ffbc464f1bf9`. ConversationRelay socket closure interrupts pending Gemini speech while preserving the authoritative in-memory game session for Twilio reconnect. Tests cover reconnect/resume, Gemini timeout abort, interleaved concurrent sessions, deadline boundaries, SMS duplicate coalescing and delayed delivery. Provider-stage Gemini latency is emitted and asserted in telemetry. See [Reliability validation](RELIABILITY.md). End-to-end caller-perceived voice latency and carrier/device behavior cannot be honestly certified before public deployment and real-phone testing; these remain explicit Phase 9 release gates.
+**Status:** Complete for automated domain and adapter scenarios. Merged in [PR #17](https://github.com/HakimDev-tech/Chronos-Signal/pull/17), commit `870cdbb4c79520c9ced894e37ad2ffbc464f1bf9`. ConversationRelay socket closure interrupts pending Gemini speech while preserving the authoritative PostgreSQL-backed game session for Twilio reconnect. Tests cover reconnect/resume, Gemini timeout abort, interleaved concurrent sessions, deadline boundaries, SMS duplicate coalescing and delayed delivery. Provider-stage Gemini latency is emitted and asserted in telemetry. See [Reliability validation](RELIABILITY.md). End-to-end caller-perceived voice latency and carrier/device behavior cannot be honestly certified before public deployment and real-phone testing; these remain explicit Phase 9 release gates.
 
 **Exit criteria:** no known critical defect in the documented automated domain and adapter scenarios. Live telephony and caller-perceived latency validation remain Phase 9 gates.
 
 ## Phase 9 — Deployment
-- [x] Select hosting based on WebSocket and uptime requirements (Render paid Web Service; long-running process, public WSS, managed PostgreSQL).
+- [ ] Select a hosting provider that supports long-running Node.js processes, public WSS, and managed PostgreSQL; compare total cost and deployment constraints before provisioning.
 - [x] Add reproducible multi-stage Docker packaging for the API and dashboard.
 - [x] Serve the built dashboard and API from the same origin; retain WSS on the same public host.
 - [x] Add liveness (/health) and PostgreSQL-aware readiness (/ready) endpoints.
-- [x] Add Render Blueprint configuration without silently provisioning paid database resources.
+- [x] Add reproducible Docker packaging and document the hosting-independent runtime contract (the existing Render Blueprint is optional and not a deployment prerequisite).
 - [x] Document production secrets, Twilio webhook URLs, database setup, smoke tests, restart, rollback, and incident diagnosis.
-- [ ] Provision Render PostgreSQL and configure production secrets (requires account access and explicit resource provisioning).
-- [ ] Deploy the API and dashboard to a public Render service.
+- [x] Implement PostgreSQL-backed durable mission state, event persistence, cross-instance event polling, and Twilio idempotency.
+- [ ] Provision the selected host and PostgreSQL service, then configure production secrets.
+- [ ] Deploy the API and dashboard to a public HTTPS/WSS endpoint.
 - [ ] Configure public HTTPS/WSS URLs and Twilio webhooks.
 - [ ] Validate webhook signatures in production.
 - [ ] Run real-device end-to-end tests and measure caller-perceived voice latency.
 
-**Status:** Deployment packaging and operational documentation are implemented and locally validated. Public deployment, managed PostgreSQL provisioning, provider credentials, Twilio number configuration, and real-device validation remain external release gates. The Render Blueprint defines the web service but intentionally requires DATABASE_URL and provider secrets to be supplied; it does not create billable database infrastructure automatically.
+**Status:** Docker packaging, same-origin dashboard serving, PostgreSQL persistence, readiness checks, and provider-neutral operational requirements are implemented. CI validates the PostgreSQL integration against PostgreSQL 16. Public hosting selection, database provisioning, production secrets, Twilio number/webhook configuration, and real-device validation remain external release gates. Render configuration is retained as an optional deployment example; it is not required by the application.
 
-**Exit criteria:** an external tester can complete a game through a public phone number, with persistent PostgreSQL state and verified Twilio webhooks.
+**Exit criteria:** an external tester can complete a game through a public phone number on the selected host, with persistent PostgreSQL state and verified Twilio webhooks.
 
 ## Phase 10 — Hackathon submission
 - [ ] Prepare repeatable live demo.
