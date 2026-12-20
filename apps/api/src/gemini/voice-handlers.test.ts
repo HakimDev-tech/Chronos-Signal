@@ -61,7 +61,7 @@ describe("Gemini voice handlers", () => {
       });
 
       expect(fetcher).toHaveBeenCalledTimes(1);
-      expect(sendText).toHaveBeenLastCalledWith("I am back on the line. We need to continue.", true);
+      expect(sendText).toHaveBeenLastCalledWith("I am back on the line and ready to continue.", true);
       expect((await engine.getSession("resumed-voice-session"))?.status).toBe("puzzle_1");
     } finally {
       engine.dispose();
