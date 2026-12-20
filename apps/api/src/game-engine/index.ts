@@ -261,7 +261,7 @@ export class GameEngine {
       }, messageSid);
       if (!result.found) return { accepted: false, reason: "session_not_found", session: null };
       if (result.duplicate) return { accepted: false, reason: "duplicate_message", session: null };
-      if (result.value?.session) this.publishCommittedEvents(result.value.session.events);
+      this.publishCommittedEvents(result.events);
       return result.value!;
     }
     const session = this.sessions.get(sessionId);
@@ -278,11 +278,8 @@ export class GameEngine {
         this.expireIfDue(session);
         return operation(session);
       });
-      const value = result.found ? result.value : null;
-      if (value && typeof value === "object" && "events" in value) {
-        this.publishCommittedEvents((value as { events: readonly GameEvent[] }).events);
-      }
-      return value;
+      if (result.found) this.publishCommittedEvents(result.events);
+      return result.found ? result.value : null;
     }
     const session = this.sessions.get(sessionId);
     if (!session) return null;
