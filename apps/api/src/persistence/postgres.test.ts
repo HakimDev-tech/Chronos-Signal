@@ -90,6 +90,29 @@ describe.skipIf(!databaseUrl)("PostgresGameStore integration", () => {
     expect(await store.getBinding("call_sid", callSid)).toBeNull();
   });
 
+  it("replays the original SMS command result after a committed retry", async () => {
+    const id = randomUUID();
+    const messageSid = `SM${randomUUID().replaceAll("-", "").slice(0, 32)}`;
+    const rules = { airlockSequence: "12", powerCoreAnswer: "NOVA", navigationAnswer: "VECTOR" } as const;
+    const first = new GameEngine({ rules, store, createId: () => id });
+    const session = await first.createSession();
+    await first.selectLanguage(session.id, "en");
+    await first.startMission(session.id);
+    await first.submitDtmf(session.id, "1");
+    await first.submitDtmf(session.id, "2");
+    const original = await first.submitSms(session.id, "NOVA", messageSid);
+    expect(original.accepted).toBe(true);
+    first.dispose();
+
+    const replacement = new GameEngine({ rules, store });
+    const replayed = await replacement.submitSms(session.id, "NOVA", messageSid);
+    expect(replayed).toEqual(original);
+    expect(replayed.session?.status).toBe("puzzle_3");
+    replacement.dispose();
+    await pool.query("DELETE FROM processed_sms WHERE message_sid=$1", [messageSid]);
+    await pool.query("DELETE FROM game_sessions WHERE id=$1", [id]);
+  });
+
   it("reserves a Twilio MessageSid atomically with the session mutation", async () => {
     const id = randomUUID();
     await store.create({
