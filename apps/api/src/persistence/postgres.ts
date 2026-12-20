@@ -95,7 +95,7 @@ export class PostgresGameStore {
     sessionId: string,
     operation: (session: PersistedSession) => T,
     messageSid?: string
-  ): Promise<{ found: boolean; duplicate: boolean; value: T | null }> {
+  ): Promise<{ found: boolean; duplicate: boolean; value: T | null; events: GameEvent[] }> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -104,7 +104,7 @@ export class PostgresGameStore {
       );
       if (!selected.rowCount) {
         await client.query("COMMIT");
-        return { found: false, duplicate: false, value: null };
+        return { found: false, duplicate: false, value: null, events: [] };
       }
       if (messageSid) {
         const inserted = await client.query(
@@ -113,13 +113,14 @@ export class PostgresGameStore {
         );
         if (!inserted.rowCount) {
           await client.query("COMMIT");
-          return { found: true, duplicate: true, value: null };
+          return { found: true, duplicate: true, value: null, events: [] };
         }
       }
       const session = decodeSession(selected.rows[0]!.state);
       const previousEventCount = session.events.length;
       const value = operation(session);
-      for (const event of session.events.slice(previousEventCount)) {
+      const committedEvents = session.events.slice(previousEventCount);
+      for (const event of committedEvents) {
         await client.query("INSERT INTO game_events (session_id,sequence,event) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING", [sessionId, event.sequence, JSON.stringify(event)]);
       }
       await client.query(
@@ -127,7 +128,7 @@ export class PostgresGameStore {
         [sessionId, session.status, session.deadlineAt, JSON.stringify(serializable(session))]
       );
       await client.query("COMMIT");
-      return { found: true, duplicate: false, value };
+      return { found: true, duplicate: false, value, events: committedEvents };
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       throw error;

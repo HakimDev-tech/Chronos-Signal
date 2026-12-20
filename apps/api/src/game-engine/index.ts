@@ -92,6 +92,7 @@ export class GameEngine {
     if (this.store) {
       this.record(session, "session_created");
       await this.store.create(session);
+      this.publishCommittedEvents(session.events);
     } else {
       this.sessions.set(id, session);
       this.record(session, "session_created");
@@ -238,18 +239,7 @@ export class GameEngine {
     const events = await this.store.listEventsAfter(this.eventCursor);
     for (const entry of events) {
       this.eventCursor = Math.max(this.eventCursor, entry.id);
-      const key = `${entry.event.sessionId}:${entry.event.sequence}`;
-      if (this.seenEventKeys.has(key)) continue;
-      this.seenEventKeys.add(key);
-      this.notify(entry.event);
-    }
-    if (this.seenEventKeys.size > 50_000) {
-      const keys = this.seenEventKeys.values();
-      for (let index = 0; index < 10_000; index += 1) {
-        const next = keys.next();
-        if (next.done) break;
-        this.seenEventKeys.delete(next.value);
-      }
+      this.publishCommittedEvents([entry.event]);
     }
   }
 
@@ -271,6 +261,7 @@ export class GameEngine {
       }, messageSid);
       if (!result.found) return { accepted: false, reason: "session_not_found", session: null };
       if (result.duplicate) return { accepted: false, reason: "duplicate_message", session: null };
+      this.publishCommittedEvents(result.events);
       return result.value!;
     }
     const session = this.sessions.get(sessionId);
@@ -287,6 +278,7 @@ export class GameEngine {
         this.expireIfDue(session);
         return operation(session);
       });
+      if (result.found) this.publishCommittedEvents(result.events);
       return result.found ? result.value : null;
     }
     const session = this.sessions.get(sessionId);
@@ -380,8 +372,29 @@ export class GameEngine {
       data: Object.freeze({ ...data })
     });
     session.events.push(event);
-    this.seenEventKeys.add(`${event.sessionId}:${event.sequence}`);
-    this.notify(event);
+    if (!this.store) this.publishCommittedEvents([event]);
+  }
+
+  /**
+   * Publish only after the backing transaction has committed. In PostgreSQL
+   * mode, record() runs inside the row-lock transaction; notifying there could
+   * expose an event that is later rolled back.
+   */
+  private publishCommittedEvents(events: readonly GameEvent[]): void {
+    for (const event of events) {
+      const key = `${event.sessionId}:${event.sequence}`;
+      if (this.seenEventKeys.has(key)) continue;
+      this.seenEventKeys.add(key);
+      this.notify(event);
+    }
+    if (this.seenEventKeys.size > 50_000) {
+      const keys = this.seenEventKeys.values();
+      for (let index = 0; index < 10_000; index += 1) {
+        const next = keys.next();
+        if (next.done) break;
+        this.seenEventKeys.delete(next.value);
+      }
+    }
   }
 
   private notify(event: GameEvent): void {
