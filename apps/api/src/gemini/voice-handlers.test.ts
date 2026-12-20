@@ -47,7 +47,6 @@ describe("Gemini voice handlers", () => {
     try {
       await engine.createSession();
       await engine.selectLanguage("resumed-voice-session", "en");
-      await engine.startMission("resumed-voice-session");
 
       await handlers.onSessionConnected?.({
         sessionId: "resumed-voice-session",
