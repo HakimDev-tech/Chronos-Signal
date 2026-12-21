@@ -120,7 +120,13 @@ export class GeminiDialogue {
    * GameEngine; prior transcript turns are intentionally not persisted.
    */
   resumeSession(input: { readonly sessionId: string; readonly language: Language }): void {
-    if (this.sessions.has(input.sessionId)) return;
+    const existing = this.sessions.get(input.sessionId);
+    if (existing) {
+      // A relay reconnect owns a new socket/sendText closure. Invalidate any
+      // generation still targeting the previous socket while preserving turns.
+      this.interrupt(input.sessionId);
+      return;
+    }
     this.sessions.set(input.sessionId, {
       turns: [],
       controller: null,

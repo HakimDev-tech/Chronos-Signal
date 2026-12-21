@@ -93,6 +93,34 @@ describe("GeminiDialogue", () => {
     expect(sendText).not.toHaveBeenCalled();
   });
 
+  it("cancels an in-flight generation when a relay reconnect resumes the session", async () => {
+    let streamController!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { streamController = controller; }
+    });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } })
+    );
+    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
+    const sendText = vi.fn();
+    const pending = dialogue.beginSession({
+      sessionId: "reconnect-session",
+      language: "en",
+      context: { status: "briefing", remainingMs: null },
+      sendText
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    dialogue.resumeSession({ sessionId: "reconnect-session", language: "en" });
+    const staleEvent = JSON.stringify({ delta: { type: "text", content: { type: "text", text: "Stale reconnect speech." } } });
+    streamController.enqueue(new TextEncoder().encode(`data: ${staleEvent}\n\n`));
+    streamController.close();
+    await pending;
+
+    expect(sendText).not.toHaveBeenCalled();
+  });
+
   it("does not emit buffered SSE speech after interruption", async () => {
     let streamController!: ReadableStreamDefaultController<Uint8Array>;
     const body = new ReadableStream<Uint8Array>({
