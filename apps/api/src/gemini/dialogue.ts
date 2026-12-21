@@ -72,8 +72,21 @@ function extractTextDelta(value: unknown): string | null {
   if (!value || typeof value !== "object") return null;
   const delta = (value as { delta?: unknown }).delta;
   if (!delta || typeof delta !== "object") return null;
-  const item = delta as { type?: unknown; text?: unknown };
-  return item.type === "text" && typeof item.text === "string" ? item.text : null;
+  const item = delta as {
+    type?: unknown;
+    text?: unknown;
+    content?: unknown;
+  };
+  if (item.type !== "text") return null;
+
+  // Current Gemini Interactions API step.delta events wrap text in
+  // delta.content. Keep the flat form as a compatibility fallback for older
+  // response revisions and deterministic test doubles.
+  if (item.content && typeof item.content === "object") {
+    const content = item.content as { type?: unknown; text?: unknown };
+    if (content.type === "text" && typeof content.text === "string") return content.text;
+  }
+  return typeof item.text === "string" ? item.text : null;
 }
 
 export class GeminiDialogue {
