@@ -144,19 +144,21 @@ export async function registerDashboardRoutes(app: FastifyInstance, options: Das
       .send({ ticket, expiresInSeconds: 30 });
   });
 
-  app.get("/dashboard/stream", { websocket: true }, async (socket, request) => {
-    const protocolHeader = request.headers["sec-websocket-protocol"];
-    const protocols = typeof protocolHeader === "string"
-      ? protocolHeader.split(",").map((protocol) => protocol.trim())
-      : [];
-    const hasVersion = protocols.includes("chronos.signal.v1");
-    const ticketProtocol = protocols.find((protocol) => protocol.startsWith("chronos.ticket."));
-    const ticket = ticketProtocol?.slice("chronos.ticket.".length) ?? "";
-    if (!hasVersion || !ticket || !(await tickets.consume(ticket))) {
-      socket.close(1008, "Dashboard authentication required");
-      return;
+  app.get("/dashboard/stream", {
+    websocket: true,
+    preValidation: async (request, reply) => {
+      const protocolHeader = request.headers["sec-websocket-protocol"];
+      const protocols = typeof protocolHeader === "string"
+        ? protocolHeader.split(",").map((protocol) => protocol.trim())
+        : [];
+      const hasVersion = protocols.includes("chronos.signal.v1");
+      const ticketProtocol = protocols.find((protocol) => protocol.startsWith("chronos.ticket."));
+      const ticket = ticketProtocol?.slice("chronos.ticket.".length) ?? "";
+      if (!hasVersion || !ticket || !(await tickets.consume(ticket))) {
+        return reply.code(401).send({ error: { code: "DASHBOARD_AUTH_REQUIRED", message: "Dashboard authentication required" } });
+      }
     }
-
+  }, (socket, request) => {
     let closed = false;
     const send = (message: DashboardServerMessage): void => {
       if (!closed && socket.readyState === 1) socket.send(JSON.stringify(message));
