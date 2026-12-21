@@ -21,6 +21,10 @@ export interface TwilioVoiceOptions {
 
 interface ActiveRelay { readonly sessionId: string; readonly callSid: string; }
 
+export function isCurrentRelay(active: ActiveRelay, current: ActiveRelay | undefined): boolean {
+  return current?.callSid === active.callSid && current.sessionId === active.sessionId;
+}
+
 export function attachRelayDisconnectHandlers(
   register: (event: "close" | "error", listener: () => void) => unknown,
   onDisconnect: () => void
@@ -135,7 +139,9 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       if (disconnectHandled || !initialized || !active) return;
       disconnectHandled = true;
       // A reconnect can replace this call socket before the old close event arrives.
-      if (activeCalls.get(active.callSid) === active) activeCalls.delete(active.callSid);
+      // The old socket must not abort the dialogue generation owned by its replacement.
+      if (!isCurrentRelay(active, activeCalls.get(active.callSid))) return;
+      activeCalls.delete(active.callSid);
       void Promise.resolve(options.onInterrupt?.({
         sessionId: active.sessionId,
         callSid: active.callSid,
