@@ -139,63 +139,71 @@ export class PostgresGameStore {
     operation: (session: PersistedSession) => T,
     messageSid?: string
   ): Promise<{ found: boolean; duplicate: boolean; value: T | null; events: GameEvent[] }> {
-    const client = await this.pool.connect();
-    try {
-      await client.query("BEGIN");
-      const selected = await client.query<{ state: unknown }>(
-        "SELECT state FROM game_sessions WHERE id = $1 FOR UPDATE", [sessionId]
-      );
-      if (!selected.rowCount) {
-        await client.query("COMMIT");
-        return { found: false, duplicate: false, value: null, events: [] };
-      }
-      if (messageSid) {
-        const inserted = await client.query(
-          "INSERT INTO processed_sms (message_sid,session_id,expires_at) VALUES ($1,$2,$3) ON CONFLICT (message_sid) DO NOTHING RETURNING message_sid",
-          [messageSid, sessionId, Date.now() + PROCESSED_SMS_TTL_MS]
+    const maxAttempts = 4;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const client = await this.pool.connect();
+      try {
+        await client.query("BEGIN");
+        const selected = await client.query<{ state: unknown }>(
+          "SELECT state FROM game_sessions WHERE id = $1 FOR UPDATE", [sessionId]
         );
-        if (!inserted.rowCount) {
-          const previous = await client.query<{ result: unknown }>(
-            "SELECT result FROM processed_sms WHERE message_sid=$1 AND session_id=$2",
-            [messageSid, sessionId]
-          );
-          const stored = previous.rows[0]?.result;
-          const value = stored === null || stored === undefined
-            ? null
-            : (typeof stored === "string" ? JSON.parse(stored) : stored) as T;
+        if (!selected.rowCount) {
           await client.query("COMMIT");
-          return { found: true, duplicate: true, value, events: [] };
+          return { found: false, duplicate: false, value: null, events: [] };
         }
-      }
-      const session = decodeSession(selected.rows[0]!.state);
-      const previousEventCount = session.events.length;
-      const value = operation(session);
-      const committedEvents = session.events.slice(previousEventCount);
-      if (committedEvents.length > 0) {
-        // Keep the global bigserial event ID order consistent with commit order.
-        await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...EVENT_WRITER_LOCK]);
-      }
-      for (const event of committedEvents) {
-        await client.query("INSERT INTO game_events (session_id,sequence,event) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING", [sessionId, event.sequence, JSON.stringify(event)]);
-      }
-      await client.query(
-        `UPDATE game_sessions SET status=$2, deadline_at=$3, state=$4::jsonb, updated_at=now() WHERE id=$1`,
-        [sessionId, session.status, session.deadlineAt, JSON.stringify(serializable(session))]
-      );
-      if (messageSid) {
+        if (messageSid) {
+          const inserted = await client.query(
+            "INSERT INTO processed_sms (message_sid,session_id,expires_at) VALUES ($1,$2,$3) ON CONFLICT (message_sid) DO NOTHING RETURNING message_sid",
+            [messageSid, sessionId, Date.now() + PROCESSED_SMS_TTL_MS]
+          );
+          if (!inserted.rowCount) {
+            const previous = await client.query<{ result: unknown }>(
+              "SELECT result FROM processed_sms WHERE message_sid=$1 AND session_id=$2",
+              [messageSid, sessionId]
+            );
+            const stored = previous.rows[0]?.result;
+            const value = stored === null || stored === undefined
+              ? null
+              : (typeof stored === "string" ? JSON.parse(stored) : stored) as T;
+            await client.query("COMMIT");
+            return { found: true, duplicate: true, value, events: [] };
+          }
+        }
+        const session = decodeSession(selected.rows[0]!.state);
+        const previousEventCount = session.events.length;
+        const value = operation(session);
+        const committedEvents = session.events.slice(previousEventCount);
+        if (committedEvents.length > 0) {
+          // Keep the global bigserial event ID order consistent with commit order.
+          await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...EVENT_WRITER_LOCK]);
+        }
+        for (const event of committedEvents) {
+          await client.query("INSERT INTO game_events (session_id,sequence,event) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING", [sessionId, event.sequence, JSON.stringify(event)]);
+        }
         await client.query(
-          "UPDATE processed_sms SET result=$2::jsonb WHERE message_sid=$1 AND session_id=$3",
-          [messageSid, JSON.stringify(value), sessionId]
+          `UPDATE game_sessions SET status=$2, deadline_at=$3, state=$4::jsonb, updated_at=now() WHERE id=$1`,
+          [sessionId, session.status, session.deadlineAt, JSON.stringify(serializable(session))]
         );
+        if (messageSid) {
+          await client.query(
+            "UPDATE processed_sms SET result=$2::jsonb WHERE message_sid=$1 AND session_id=$3",
+            [messageSid, JSON.stringify(value), sessionId]
+          );
+        }
+        await client.query("COMMIT");
+        return { found: true, duplicate: false, value, events: committedEvents };
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        const code = error && typeof error === "object" && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "";
+        if (!["40P01", "40001", "55P03"].includes(code) || attempt === maxAttempts) throw error;
+      } finally {
+        client.release();
       }
-      await client.query("COMMIT");
-      return { found: true, duplicate: false, value, events: committedEvents };
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
+      await new Promise((resolve) => setTimeout(resolve, 25 * 2 ** (attempt - 1)));
     }
+    throw new Error("PostgreSQL session transaction exhausted retry attempts.");
   }
 
   async get(sessionId: string): Promise<PersistedSession | null> {

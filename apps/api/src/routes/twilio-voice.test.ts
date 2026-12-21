@@ -1,4 +1,5 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
+import { createConnection } from "node:net";
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app.js";
@@ -113,6 +114,46 @@ describe("Twilio ConversationRelay adapter", () => {
     expect(retried.statusCode).toBe(200);
     expect(retried.body).toBe(accepted.body);
     expect(await engine.listSessions()).toHaveLength(1);
+  });
+
+  it("rejects an invalid WebSocket signature before upgrading the HTTP connection", async () => {
+    const engine = new GameEngine({ rules: RULES });
+    engines.push(engine);
+    const app = await buildApp({
+      voice: { engine, authToken: AUTH_TOKEN, publicBaseUrl: BASE_URL, websocketUrl: WSS_URL }
+    });
+    apps.push(app);
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    const port = Number(new URL(address).port);
+    const response = await new Promise<string>((resolve, reject) => {
+      const socket = createConnection({ host: "127.0.0.1", port });
+      let received = "";
+      const timeout = setTimeout(() => { socket.destroy(); reject(new Error("WebSocket handshake timed out")); }, 2_000);
+      socket.on("connect", () => {
+        socket.write([
+          "GET /twilio/voice/stream HTTP/1.1",
+          "Host: chronos.example.test",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          "Sec-WebSocket-Version: 13",
+          "Sec-WebSocket-Key: " + randomBytes(16).toString("base64"),
+          "X-Twilio-Signature: invalid",
+          "",
+          ""
+        ].join("\r\n"));
+      });
+      socket.on("data", (chunk) => {
+        received += chunk.toString("utf8");
+        if (received.includes("\r\n\r\n")) {
+          clearTimeout(timeout);
+          socket.destroy();
+          resolve(received);
+        }
+      });
+      socket.on("error", (error) => { clearTimeout(timeout); reject(error); });
+    });
+    expect(response.split("\r\n", 1)[0]).toMatch(/HTTP\/1\.1 403/);
+    expect(response).not.toContain("101 Switching Protocols");
   });
 
   it("interrupts pending speech on relay close/error while preserving reconnectable game state", async () => {

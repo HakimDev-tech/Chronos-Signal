@@ -103,12 +103,20 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
     return reply.code(204).send();
   });
 
-  app.get("/twilio/voice/stream", { websocket: true }, (socket, request) => {
-    const signature = request.headers["x-twilio-signature"];
-    const websocketRequestUrl = new URL(request.url, options.websocketUrl).toString();
-    const valid = validateTwilioSignature(options.authToken, typeof signature === "string" ? signature : undefined, websocketRequestUrl);
-    if (!valid) { socket.close(1008, "Invalid Twilio signature"); return; }
-
+  app.get("/twilio/voice/stream", {
+    websocket: true,
+    // Reject spoofed upgrades at the HTTP layer before Twilio receives a 101.
+    preValidation: async (request, reply) => {
+      const signature = request.headers["x-twilio-signature"];
+      const websocketRequestUrl = new URL(request.url, options.websocketUrl).toString();
+      const valid = validateTwilioSignature(
+        options.authToken,
+        typeof signature === "string" ? signature : undefined,
+        websocketRequestUrl
+      );
+      if (!valid) return reply.code(403).send({ error: { code: "INVALID_TWILIO_SIGNATURE", message: "Forbidden" } });
+    }
+  }, (socket, request) => {
     let active: ActiveRelay | undefined;
     let initialized = false;
 
@@ -122,8 +130,12 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
     // ConversationRelay may reconnect after a transient network loss. Abort any
     // in-flight model generation tied to this socket, but preserve the GameEngine
     // session and dialogue history so the replacement socket can resume safely.
+    let disconnectHandled = false;
     const interruptPendingSpeech = (): void => {
-      if (!initialized || !active) return;
+      if (disconnectHandled || !initialized || !active) return;
+      disconnectHandled = true;
+      // A reconnect can replace this call socket before the old close event arrives.
+      if (activeCalls.get(active.callSid) === active) activeCalls.delete(active.callSid);
       void Promise.resolve(options.onInterrupt?.({
         sessionId: active.sessionId,
         callSid: active.callSid,
