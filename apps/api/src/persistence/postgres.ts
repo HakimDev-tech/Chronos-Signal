@@ -90,6 +90,24 @@ export class PostgresGameStore {
       CREATE INDEX IF NOT EXISTS dashboard_tickets_expiry_idx ON dashboard_tickets (expires_at);
     `;
 
+    // Avoid replaying DDL on every API/test-store initialization. DDL takes
+    // relation locks that can deadlock with live session writes even when the
+    // bootstrap advisory lock itself is correctly serialized.
+    const schemaReadySql = `
+      SELECT
+        to_regclass('public.game_sessions') IS NOT NULL
+        AND to_regclass('public.game_events') IS NOT NULL
+        AND to_regclass('public.processed_sms') IS NOT NULL
+        AND to_regclass('public.twilio_session_bindings') IS NOT NULL
+        AND to_regclass('public.twilio_sms_responses') IS NOT NULL
+        AND to_regclass('public.dashboard_tickets') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('public.processed_sms') AND attname='expires_at' AND NOT attisdropped)
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('public.processed_sms') AND attname='result' AND NOT attisdropped)
+      AS ready
+    `;
+    const existingSchema = await this.pool.query<{ ready: boolean }>(schemaReadySql);
+    if (existingSchema.rows[0]?.ready) return;
+
     // Serialize competing bootstraps, then retry the whole transaction if a
     // live writer causes a PostgreSQL DDL lock deadlock. Retrying is safe:
     // every statement is idempotent and the transaction rolls back atomically.
@@ -99,6 +117,13 @@ export class PostgresGameStore {
       try {
         await client.query("BEGIN");
         await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...SCHEMA_INITIALIZATION_LOCK]);
+        // Another initializer may have completed while this one waited.
+        // Recheck under the advisory lock before taking any DDL relation locks.
+        const ready = await client.query<{ ready: boolean }>(schemaReadySql);
+        if (ready.rows[0]?.ready) {
+          await client.query("COMMIT");
+          return;
+        }
         await client.query(schemaSql);
         await client.query("COMMIT");
         return;
