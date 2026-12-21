@@ -4,7 +4,7 @@ import type { Pool } from "pg";
 import type { GameEngine } from "./game-engine/index.js";
 import type { Language } from "./game-engine/types.js";
 import { MISSION_CONTENT } from "./mission/content.js";
-import { registerDashboardRoutes } from "./routes/dashboard.js";
+import { PostgresDashboardTicketStore, registerDashboardRoutes } from "./routes/dashboard.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerTwilioSmsRoutes } from "./routes/twilio-sms.js";
 import { registerTwilioVoiceRoutes, type TwilioVoiceOptions } from "./routes/twilio-voice.js";
@@ -96,7 +96,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
       await registerDashboardRoutes(app, {
         engine: options.dashboard.engine,
         accessToken: options.dashboard.accessToken,
-        telemetry
+        telemetry,
+        ...(persistence ? { ticketStore: new PostgresDashboardTicketStore(persistence) } : {})
       });
     }
 
