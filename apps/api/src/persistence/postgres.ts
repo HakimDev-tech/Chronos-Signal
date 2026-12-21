@@ -3,6 +3,7 @@ import type { GameCommandResult, GameEvent, SessionStatus } from "../game-engine
 
 const PROCESSED_SMS_TTL_MS = 24 * 60 * 60_000;
 const EVENT_WRITER_LOCK = [1_128_813_135, 1_397_703_987] as const;
+const SCHEMA_INITIALIZATION_LOCK = [1_128_813_135, 1_397_703_986] as const;
 
 export interface PersistedSession {
   id: string;
@@ -34,7 +35,14 @@ export class PostgresGameStore {
   constructor(private readonly pool: Pool) {}
 
   async initialize(): Promise<void> {
-    await this.pool.query(`
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      // IF NOT EXISTS alone does not serialize concurrent CREATE TABLE calls.
+      // A transaction-scoped advisory lock makes schema bootstrap safe when
+      // multiple application instances start against the same empty database.
+      await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...SCHEMA_INITIALIZATION_LOCK]);
+      await client.query(`
       CREATE TABLE IF NOT EXISTS game_sessions (
         id text PRIMARY KEY,
         status text NOT NULL,
@@ -83,6 +91,13 @@ export class PostgresGameStore {
         expires_at bigint NOT NULL
       );
     `);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async create(session: PersistedSession): Promise<void> {
