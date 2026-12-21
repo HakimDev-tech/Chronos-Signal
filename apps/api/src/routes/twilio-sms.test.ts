@@ -1,7 +1,9 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
+import { Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import { GameEngine } from "../game-engine/index.js";
+import { PostgresGameStore } from "../persistence/postgres.js";
 import { registerTwilioFormParser } from "../twilio/form.js";
 import { TwilioSessionRegistry } from "../twilio/session-registry.js";
 import { registerTwilioSmsRoutes } from "./twilio-sms.js";
@@ -119,6 +121,61 @@ describe("Twilio inbound SMS webhook", () => {
     expect(first.body).toContain("POWER RESTORED");
     expect(second.body).toContain("POWER RESTORED");
     expect((await engine.getSession(sessionId))?.events.filter(event => event.type === "sms_received")).toHaveLength(1);
+  });
+
+  it("reconstructs the TwiML reply when the process crashed after the game transaction committed", async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) return;
+    const pool = new Pool({ connectionString: databaseUrl, max: 2 });
+    const store = new PostgresGameStore(pool);
+    const sessionId = randomUUID();
+    const messageSid = "SM" + randomUUID().replaceAll("-", "").slice(0, 32);
+    const engine = new GameEngine({ rules: RULES, store, createId: () => sessionId });
+    let app: Awaited<ReturnType<typeof buildApp>> | undefined;
+    try {
+      await store.initialize();
+      const session = await engine.createSession();
+      await engine.selectLanguage(session.id, "en");
+      await engine.startMission(session.id);
+      for (const digit of RULES.airlockSequence) await engine.submitDtmf(session.id, digit);
+      const registry = new TwilioSessionRegistry();
+      expect(registry.register({
+        callSid: "CA-sms-crash", sessionId: session.id,
+        playerNumber: CALLER, twilioNumber: TWILIO_NUMBER
+      })).toBe(true);
+
+      // Simulate a process crash after the atomic game/idempotency commit,
+      // before the webhook can persist its rendered TwiML response.
+      const committed = await engine.submitSms(session.id, "NOVA-7", messageSid);
+      expect(committed.accepted).toBe(true);
+      expect(await store.getSmsResponse(messageSid)).toBeNull();
+
+      app = await buildApp();
+      registerTwilioFormParser(app);
+      await registerTwilioSmsRoutes(app, {
+        engine, registry, idempotencyStore: store, authToken: AUTH_TOKEN,
+        publicBaseUrl: BASE_URL, onSmsResult: () => "POWER RESTORED"
+      });
+      const url = BASE_URL + "/twilio/sms/inbound";
+      const form = { MessageSid: messageSid, From: CALLER, To: TWILIO_NUMBER, Body: "NOVA-7" };
+      const response = await app.inject({
+        method: "POST", url: "/twilio/sms/inbound",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          "x-twilio-signature": signature(url, form)
+        },
+        payload: new URLSearchParams(form).toString()
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain("POWER RESTORED");
+      expect((await engine.getSession(session.id))?.events.filter(event => event.type === "sms_received")).toHaveLength(1);
+    } finally {
+      await app?.close();
+      engine.dispose();
+      await pool.query("DELETE FROM processed_sms WHERE message_sid=$1", [messageSid]).catch(() => undefined);
+      await pool.query("DELETE FROM game_sessions WHERE id=$1", [sessionId]).catch(() => undefined);
+      await pool.end();
+    }
   });
 
   it("does not apply an SMS from an uncorrelated phone number", async () => {

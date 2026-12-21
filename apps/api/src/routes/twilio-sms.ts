@@ -105,7 +105,14 @@ export async function registerTwilioSmsRoutes(app: FastifyInstance, options: Twi
         options.onTelemetry?.({ type: "sms_inbound_unmatched", sessionId: null, details: { bodyLength: body.length } });
       } else {
         const snapshot = await options.engine.getSession(binding.sessionId);
-        if (snapshot?.status === "puzzle_2") {
+        // The command outcome is committed in the same transaction as the game
+        // mutation. Rebuild the TwiML reply from that durable outcome if the
+        // process crashed before it could cache the rendered response.
+        const persistedResult = await options.idempotencyStore?.getProcessedSmsResult(messageSid);
+        if (persistedResult) {
+          const language = persistedResult.session?.language;
+          if (language) replyMessage = options.onSmsResult?.({ language, accepted: persistedResult.accepted });
+        } else if (snapshot?.status === "puzzle_2") {
           // The engine is the sole validator. Wrong answers are still consumed
           // exactly once; provider retries must not duplicate domain events.
           const result = await options.engine.submitSms(binding.sessionId, body, options.idempotencyStore ? messageSid : undefined);

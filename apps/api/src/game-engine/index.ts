@@ -260,7 +260,9 @@ export class GameEngine {
         return operation(session);
       }, messageSid);
       if (!result.found) return { accepted: false, reason: "session_not_found", session: null };
-      if (result.duplicate) return { accepted: false, reason: "duplicate_message", session: null };
+      if (result.duplicate) {
+        return result.value ?? { accepted: false, reason: "duplicate_message", session: null };
+      }
       this.publishCommittedEvents(result.events);
       return result.value!;
     }
