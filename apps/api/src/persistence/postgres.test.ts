@@ -72,11 +72,6 @@ describe.skipIf(!databaseUrl)("PostgresGameStore integration", () => {
     const first = new PostgresTwilioSessionRegistry(store);
     const second = new PostgresTwilioSessionRegistry(store);
     const callSid = `CA${randomUUID().replaceAll("-", "").slice(0, 32)}`;
-    const ticketHash = randomUUID().replaceAll("-", "");
-    await pool.query(
-      "INSERT INTO dashboard_tickets (ticket_hash,expires_at) VALUES ($1,$2)",
-      [ticketHash, now - 1]
-    );
     const sessionId = randomUUID();
     const input = { callSid, sessionId, playerNumber: "+15550001111", twilioNumber: "+15550002222" };
     expect(await first.register(input)).toBe(true);
@@ -91,6 +86,11 @@ describe.skipIf(!databaseUrl)("PostgresGameStore integration", () => {
     const messageSid = `SM${randomUUID().replaceAll("-", "").slice(0, 32)}`;
     const responseSid = `SM${randomUUID().replaceAll("-", "").slice(0, 32)}`;
     const callSid = `CA${randomUUID().replaceAll("-", "").slice(0, 32)}`;
+    const ticketHash = randomUUID().replaceAll("-", "");
+    await pool.query(
+      "INSERT INTO dashboard_tickets (ticket_hash,expires_at) VALUES ($1,$2)",
+      [ticketHash, now - 1]
+    );
     await pool.query(
       "INSERT INTO processed_sms (message_sid,session_id,expires_at) VALUES ($1,NULL,$2)",
       [messageSid, now - 1]
