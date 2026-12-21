@@ -113,7 +113,8 @@ describe("GeminiDialogue", () => {
     await Promise.resolve();
     await Promise.resolve();
     dialogue.resumeSession({ sessionId: "reconnect-session", language: "en" });
-    streamController.enqueue(new TextEncoder().encode("data: {\\"delta\\":{\\"type\\":\\"text\\",\\"content\\":{\\"type\\":\\"text\\",\\"text\\":\\"Stale reconnect speech.\\"}}}\\n\\n"));
+    const staleEvent = JSON.stringify({ delta: { type: "text", content: { type: "text", text: "Stale reconnect speech." } } });
+    streamController.enqueue(new TextEncoder().encode(`data: ${staleEvent}\n\n`));
     streamController.close();
     await pending;
 
