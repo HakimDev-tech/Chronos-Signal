@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { PostgresGameStore } from "./postgres.js";
+import { PostgresDashboardTicketStore } from "../routes/dashboard.js";
 import { GameEngine } from "../game-engine/index.js";
 import { PostgresTwilioSessionRegistry } from "../twilio/session-registry.js";
 
@@ -59,10 +60,23 @@ describe.skipIf(!databaseUrl)("PostgresGameStore integration", () => {
     await pool.query("DELETE FROM game_sessions WHERE id=$1", [session.id]);
   });
 
+  it("consumes dashboard tickets once across independent API instances", async () => {
+    const first = new PostgresDashboardTicketStore(store);
+    const second = new PostgresDashboardTicketStore(new PostgresGameStore(pool));
+    const ticket = await first.issue();
+    expect(await second.consume(ticket)).toBe(true);
+    expect(await first.consume(ticket)).toBe(false);
+  });
+
   it("shares Twilio call and phone-pair correlation across registry instances", async () => {
     const first = new PostgresTwilioSessionRegistry(store);
     const second = new PostgresTwilioSessionRegistry(store);
     const callSid = `CA${randomUUID().replaceAll("-", "").slice(0, 32)}`;
+    const ticketHash = randomUUID().replaceAll("-", "");
+    await pool.query(
+      "INSERT INTO dashboard_tickets (ticket_hash,expires_at) VALUES ($1,$2)",
+      [ticketHash, now - 1]
+    );
     const sessionId = randomUUID();
     const input = { callSid, sessionId, playerNumber: "+15550001111", twilioNumber: "+15550002222" };
     expect(await first.register(input)).toBe(true);
@@ -94,6 +108,8 @@ describe.skipIf(!databaseUrl)("PostgresGameStore integration", () => {
     expect(pruned.processedSms).toBeGreaterThanOrEqual(1);
     expect(pruned.smsResponses).toBeGreaterThanOrEqual(1);
     expect(pruned.sessionBindings).toBeGreaterThanOrEqual(1);
+    expect(pruned.dashboardTickets).toBeGreaterThanOrEqual(1);
+    expect(await pool.query("SELECT 1 FROM dashboard_tickets WHERE ticket_hash=$1", [ticketHash]).then((result) => result.rowCount)).toBe(0);
     expect(await store.getSmsResponse(responseSid)).toBeNull();
     expect(await store.getBinding("call_sid", callSid)).toBeNull();
   });
