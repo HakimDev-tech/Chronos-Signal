@@ -93,6 +93,33 @@ describe("GeminiDialogue", () => {
     expect(sendText).not.toHaveBeenCalled();
   });
 
+  it("does not emit buffered SSE speech after interruption", async () => {
+    let streamController!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { streamController = controller; }
+    });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } })
+    );
+    const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
+    const sendText = vi.fn();
+    const pending = dialogue.beginSession({
+      sessionId: "stream-interrupt-session",
+      language: "en",
+      context: { status: "briefing", remainingMs: null },
+      sendText
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    dialogue.interrupt("stream-interrupt-session");
+    streamController.enqueue(new TextEncoder().encode("data: {\"delta\":{\"type\":\"text\",\"text\":\"Stale speech must never be played.\"}}\n\n"));
+    streamController.close();
+    await pending;
+
+    expect(sendText).not.toHaveBeenCalled();
+  });
+
   it("aborts a Gemini request when the provider exceeds the configured timeout", async () => {
     vi.useFakeTimers();
     try {
