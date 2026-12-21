@@ -35,14 +35,7 @@ export class PostgresGameStore {
   constructor(private readonly pool: Pool) {}
 
   async initialize(): Promise<void> {
-    const client = await this.pool.connect();
-    try {
-      await client.query("BEGIN");
-      // IF NOT EXISTS alone does not serialize concurrent CREATE TABLE calls.
-      // A transaction-scoped advisory lock makes schema bootstrap safe when
-      // multiple application instances start against the same empty database.
-      await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...SCHEMA_INITIALIZATION_LOCK]);
-      await client.query(`
+    const schemaSql = `
       CREATE TABLE IF NOT EXISTS game_sessions (
         id text PRIMARY KEY,
         status text NOT NULL,
@@ -90,13 +83,30 @@ export class PostgresGameStore {
         response_body text NOT NULL,
         expires_at bigint NOT NULL
       );
-    `);
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
+    `;
+
+    // Serialize competing bootstraps, then retry the whole transaction if a
+    // live writer causes a PostgreSQL DDL lock deadlock. Retrying is safe:
+    // every statement is idempotent and the transaction rolls back atomically.
+    const maxAttempts = 4;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const client = await this.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...SCHEMA_INITIALIZATION_LOCK]);
+        await client.query(schemaSql);
+        await client.query("COMMIT");
+        return;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        const code = error && typeof error === "object" && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "";
+        if (!["40P01", "40001", "55P03"].includes(code) || attempt === maxAttempts) throw error;
+      } finally {
+        client.release();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25 * 2 ** (attempt - 1)));
     }
   }
 
