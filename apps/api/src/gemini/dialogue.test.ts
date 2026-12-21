@@ -10,12 +10,12 @@ describe("GeminiDialogue", () => {
   it("streams speech and keeps conversation history isolated per session", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(streamResponse([
-        { delta: { type: "text", text: "Elias here. " } },
-        { delta: { type: "text", text: "We have a problem." } }
+        { delta: { type: "text", content: { type: "text", text: "Elias here. " } } },
+        { delta: { type: "text", content: { type: "text", text: "We have a problem." } } }
       ]))
       .mockResolvedValueOnce(streamResponse([
-        { delta: { type: "text", text: "Copy that. " } },
-        { delta: { type: "text", text: "What do you see?" } }
+        { delta: { type: "text", content: { type: "text", text: "Copy that. " } } },
+        { delta: { type: "text", content: { type: "text", text: "What do you see?" } } }
       ]));
     const telemetry = vi.fn();
     const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher, onTelemetry: telemetry });
@@ -61,8 +61,8 @@ describe("GeminiDialogue", () => {
 
   it("uses French instructions and does not share history across sessions", async () => {
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(streamResponse([{ delta: { type: "text", text: "Je suis Elias." } }]))
-      .mockResolvedValueOnce(streamResponse([{ delta: { type: "text", text: "Je ne sais pas." } }]));
+      .mockResolvedValueOnce(streamResponse([{ delta: { type: "text", content: { type: "text", text: "Je suis Elias." } } }]))
+      .mockResolvedValueOnce(streamResponse([{ delta: { type: "text", content: { type: "text", text: "Je ne sais pas." } } }]));
     const dialogue = new GeminiDialogue({ apiKey: "test-key", fetcher });
     const sendText = vi.fn();
     await dialogue.beginSession({
@@ -88,7 +88,7 @@ describe("GeminiDialogue", () => {
     });
     await Promise.resolve();
     dialogue.interrupt("cancel-session");
-    resolveFetch(streamResponse([{ delta: { type: "text", text: "stale output" } }]));
+    resolveFetch(streamResponse([{ delta: { type: "text", content: { type: "text", text: "stale output" } } }]));
     await start;
     expect(sendText).not.toHaveBeenCalled();
   });
