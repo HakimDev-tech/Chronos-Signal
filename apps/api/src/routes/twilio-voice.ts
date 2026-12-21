@@ -19,7 +19,11 @@ export interface TwilioVoiceOptions {
   readonly onPuzzleOneSolved?: (input: { sessionId: string; callSid: string; language: "en" | "fr"; sendText: (token: string, last?: boolean) => void }) => void | Promise<void>;
 }
 
-interface ActiveRelay { readonly sessionId: string; readonly callSid: string; }
+interface ActiveRelay { readonly sessionId: string; readonly callSid: string; readonly generation: number; }
+
+export function isCurrentRelay(active: ActiveRelay, current: ActiveRelay | undefined): boolean {
+  return current?.callSid === active.callSid && current.sessionId === active.sessionId && current.generation === active.generation;
+}
 
 export function attachRelayDisconnectHandlers(
   register: (event: "close" | "error", listener: () => void) => unknown,
@@ -45,6 +49,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
   if (!options.authToken.trim()) throw new Error("Twilio Auth Token is required.");
 
   const activeCalls = new Map<string, ActiveRelay>();
+  let relayGeneration = 0;
   const baseUrl = publicUrl.origin;
 
   const verify = (request: { url: string; headers: { [key: string]: unknown } }, parameters: Record<string, string> = {}): boolean => {
@@ -117,6 +122,7 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       if (!valid) return reply.code(403).send({ error: { code: "INVALID_TWILIO_SIGNATURE", message: "Forbidden" } });
     }
   }, (socket, request) => {
+    const socketGeneration = ++relayGeneration;
     let active: ActiveRelay | undefined;
     let initialized = false;
 
@@ -135,7 +141,9 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       if (disconnectHandled || !initialized || !active) return;
       disconnectHandled = true;
       // A reconnect can replace this call socket before the old close event arrives.
-      if (activeCalls.get(active.callSid) === active) activeCalls.delete(active.callSid);
+      // The old socket must not abort the dialogue generation owned by its replacement.
+      if (!isCurrentRelay(active, activeCalls.get(active.callSid))) return;
+      activeCalls.delete(active.callSid);
       void Promise.resolve(options.onInterrupt?.({
         sessionId: active.sessionId,
         callSid: active.callSid,
@@ -170,14 +178,27 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
             socket.close(1008, "Unknown or mismatched game session");
             return;
           }
+          const current = activeCalls.get(message.callSid);
+          // A delayed setup from an older socket must never replace a newer
+          // reconnect that was accepted later by this API instance.
+          if (current && current.generation > socketGeneration) {
+            socket.close(1000, "Superseded relay connection");
+            return;
+          }
           const firstSetup = !initialized;
-          active = { sessionId: message.sessionId, callSid: message.callSid };
+          active = { sessionId: message.sessionId, callSid: message.callSid, generation: socketGeneration };
           activeCalls.set(message.callSid, active);
           initialized = true;
           if (firstSetup) await options.onSessionConnected?.(active);
           return;
         }
         if (!initialized || !active) { socket.close(1008, "Setup message required"); return; }
+        // Once a reconnect replaces this socket, ignore every late prompt/DTMF
+        // event from the old connection, not only its eventual close callback.
+        if (!isCurrentRelay(active, activeCalls.get(active.callSid))) {
+          socket.close(1000, "Relay connection superseded");
+          return;
+        }
 
         if (message.type === "dtmf") {
           const snapshot = await options.engine.getSession(active.sessionId);
