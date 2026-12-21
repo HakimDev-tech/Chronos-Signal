@@ -74,12 +74,14 @@ The constructor event observer and the `subscribe(listener)` API receive domain 
 
 All commands and reads for one session are serialized. Separate sessions have independent queues and can progress concurrently. Snapshots and nested progress/event collections are frozen before returning to callers.
 
-The implementation uses an in-memory store, consistent with the MVP's single API replica. Process restart clears active sessions. Multi-instance coordination and durable persistence are intentionally deferred.
+The domain engine supports both an in-memory store for isolated tests and an optional PostgreSQL persistence adapter for the production runtime. PostgreSQL mutations lock the session row and commit the updated snapshot, domain events, and SMS idempotency result atomically. A persisted absolute deadline is restored and reconciled after process restart. The production server requires PostgreSQL whenever the full Twilio/Gemini mission is enabled.
+
+Twilio call/session bindings and dashboard one-time tickets are also stored in PostgreSQL. The deployment target starts with one API replica; multi-replica active ConversationRelay socket ownership has not been load-tested and must not be assumed safe merely because game state and tickets are durable.
 
 ## Current limitations
 
 - Production answer rules are defined outside the engine in `apps/api/src/mission/content.ts`. English and French use different keypad sequences; SMS and navigation answers are language-neutral.
 - The engine remains provider-independent. Twilio, Gemini, and dashboard adapters live in the API composition layer.
-- Reconnection/resume is not implemented. A voice disconnect during an active mission is currently terminal.
-- The engine and event history are in memory; process restart clears active sessions.
+- Game state and the absolute deadline survive process restart. Gemini dialogue transcript history remains ephemeral and is reconstructed from the current mission snapshot after a reconnect.
+- A single API replica is the validated deployment target. Cross-replica active WebSocket ownership and caller-perceived reconnect behavior remain release/load-test concerns.
 - The mission uses speech synthesis through ConversationRelay. Custom sound effects and recorded voice assets are not part of the current implementation.

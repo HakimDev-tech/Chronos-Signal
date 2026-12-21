@@ -51,7 +51,7 @@ npm run dev:dashboard
 
 Vite prints the local development URL (default: http://localhost:5173).
 
-The current dashboard is a foundation shell. It intentionally does not display fabricated mission telemetry and is not yet connected to the API.
+The dashboard is a read-only live telemetry client. It authenticates with the configured dashboard access token, exchanges it for a short-lived one-time WebSocket ticket, and consumes backend snapshots, mission events, session updates, and authoritative timer heartbeats. It does not fabricate mission data. For local development, run the API and dashboard in separate terminals; Vite proxies `/dashboard` HTTP and WebSocket requests to `http://localhost:3000`. Live mission telemetry requires the complete integration configuration and PostgreSQL-backed runtime described in `docs/DEPLOYMENT.md`.
 
 ## Quality checks
 
