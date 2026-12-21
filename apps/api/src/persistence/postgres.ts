@@ -83,6 +83,11 @@ export class PostgresGameStore {
         response_body text NOT NULL,
         expires_at bigint NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS dashboard_tickets (
+        ticket_hash text PRIMARY KEY,
+        expires_at bigint NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS dashboard_tickets_expiry_idx ON dashboard_tickets (expires_at);
     `;
 
     // Serialize competing bootstraps, then retry the whole transaction if a
@@ -294,16 +299,32 @@ export class PostgresGameStore {
     );
   }
 
+  async createDashboardTicket(ticketHash: string, expiresAt: number): Promise<void> {
+    await this.pool.query(
+      "INSERT INTO dashboard_tickets (ticket_hash,expires_at) VALUES ($1,$2)",
+      [ticketHash, expiresAt]
+    );
+  }
+
+  async consumeDashboardTicket(ticketHash: string, now = Date.now()): Promise<boolean> {
+    const result = await this.pool.query(
+      "DELETE FROM dashboard_tickets WHERE ticket_hash=$1 AND expires_at>$2 RETURNING ticket_hash",
+      [ticketHash, now]
+    );
+    return Boolean(result.rowCount);
+  }
+
   async pruneExpiredRecords(now = Date.now(), batchSize = 1_000): Promise<{
     processedSms: number;
     smsResponses: number;
     sessionBindings: number;
+    dashboardTickets: number;
   }> {
     if (!Number.isSafeInteger(now) || now < 0) throw new Error("Prune timestamp must be a non-negative safe integer.");
     if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10_000) {
       throw new Error("Prune batch size must be between 1 and 10000.");
     }
-    const deleteBatch = async (table: "processed_sms" | "twilio_sms_responses" | "twilio_session_bindings"): Promise<number> => {
+    const deleteBatch = async (table: "processed_sms" | "twilio_sms_responses" | "twilio_session_bindings" | "dashboard_tickets"): Promise<number> => {
       const result = await this.pool.query(
         `WITH expired AS (
           SELECT ctid FROM ${table} WHERE expires_at <= $1 LIMIT $2
@@ -314,12 +335,13 @@ export class PostgresGameStore {
       );
       return result.rowCount ?? 0;
     };
-    const [processedSms, smsResponses, sessionBindings] = await Promise.all([
+    const [processedSms, smsResponses, sessionBindings, dashboardTickets] = await Promise.all([
       deleteBatch("processed_sms"),
       deleteBatch("twilio_sms_responses"),
-      deleteBatch("twilio_session_bindings")
+      deleteBatch("twilio_session_bindings"),
+      deleteBatch("dashboard_tickets")
     ]);
-    return { processedSms, smsResponses, sessionBindings };
+    return { processedSms, smsResponses, sessionBindings, dashboardTickets };
   }
 
   async close(): Promise<void> { await this.pool.end(); }
