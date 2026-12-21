@@ -144,7 +144,7 @@ export async function registerDashboardRoutes(app: FastifyInstance, options: Das
       .send({ ticket, expiresInSeconds: 30 });
   });
 
-  app.get("/dashboard/stream", { websocket: true }, (socket, request) => {
+  app.get("/dashboard/stream", { websocket: true }, async (socket, request) => {
     const protocolHeader = request.headers["sec-websocket-protocol"];
     const protocols = typeof protocolHeader === "string"
       ? protocolHeader.split(",").map((protocol) => protocol.trim())
