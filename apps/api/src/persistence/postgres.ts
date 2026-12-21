@@ -42,7 +42,7 @@ export class PostgresGameStore {
       // A transaction-scoped advisory lock makes schema bootstrap safe when
       // multiple application instances start against the same empty database.
       await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...SCHEMA_INITIALIZATION_LOCK]);
-      await client.query(``
+      await client.query(`
       CREATE TABLE IF NOT EXISTS game_sessions (
         id text PRIMARY KEY,
         status text NOT NULL,
@@ -90,7 +90,7 @@ export class PostgresGameStore {
         response_body text NOT NULL,
         expires_at bigint NOT NULL
       );
-    `);`);
+    `);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
