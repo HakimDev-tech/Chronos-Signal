@@ -153,6 +153,6 @@ describe("Twilio voice HTTP-to-WebSocket integration", () => {
       payload: new URLSearchParams(completionParams).toString()
     });
     expect(completed.statusCode).toBe(204);
-    expect((await engine.getSession(sessionId!))?.status).toBe("lost");
+    expect((await engine.getSession(sessionId!))?.status).toBe("closed");
   });
 });
