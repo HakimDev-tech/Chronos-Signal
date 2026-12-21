@@ -161,7 +161,10 @@ export async function registerTwilioVoiceRoutes(app: FastifyInstance, options: T
       // Interrupts must bypass the serialized generation chain so an in-flight
       // Gemini request can be aborted while the current prompt is still pending.
       if (message.type === "interrupt") {
-        if (initialized && active) {
+        // Interrupt events bypass messageChain intentionally, so they must
+        // perform the same socket-ownership check synchronously. Otherwise a
+        // superseded socket can still abort speech generated for its reconnect.
+        if (initialized && active && isCurrentRelay(active, activeCalls.get(active.callSid))) {
           void Promise.resolve(options.onInterrupt?.({
             sessionId: active.sessionId, callSid: active.callSid,
             utterance: message.utteranceUntilInterrupt, durationMs: message.durationUntilInterruptMs
