@@ -13,6 +13,14 @@ describe.skipIf(!databaseUrl)("PostgresGameStore integration", () => {
   beforeAll(async () => { await store.initialize(); });
   afterAll(async () => { await pool.end(); });
 
+  it("serializes concurrent idempotent schema initialization", async () => {
+    await Promise.all(Array.from({ length: 4 }, () => new PostgresGameStore(pool).initialize()));
+    const result = await pool.query(
+      "SELECT to_regclass('public.game_sessions') AS sessions, to_regclass('public.game_events') AS events"
+    );
+    expect(result.rows[0]).toMatchObject({ sessions: "game_sessions", events: "game_events" });
+  });
+
   it("persists session state across store instances and serializes concurrent mutations", async () => {
     const id = randomUUID();
     await store.create({
