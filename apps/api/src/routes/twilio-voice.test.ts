@@ -157,10 +157,11 @@ describe("Twilio ConversationRelay adapter", () => {
   });
 
   it("does not let an old relay socket disconnect a replacement session after reconnect", () => {
-    const previous = { callSid: "CA-reconnect", sessionId: "game-session" };
-    const replacement = { callSid: "CA-reconnect", sessionId: "game-session" };
-    const otherCall = { callSid: "CA-other", sessionId: "game-session" };
-    expect(isCurrentRelay(previous, replacement)).toBe(true);
+    const previous = { callSid: "CA-reconnect", sessionId: "game-session", generation: 1 };
+    const replacement = { callSid: "CA-reconnect", sessionId: "game-session", generation: 2 };
+    const otherCall = { callSid: "CA-other", sessionId: "game-session", generation: 1 };
+    expect(isCurrentRelay(previous, replacement)).toBe(false);
+    expect(isCurrentRelay(replacement, replacement)).toBe(true);
     expect(isCurrentRelay(previous, otherCall)).toBe(false);
     expect(isCurrentRelay(previous, undefined)).toBe(false);
   });
