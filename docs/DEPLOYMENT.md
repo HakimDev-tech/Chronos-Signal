@@ -22,7 +22,7 @@ Render's `render.yaml` is retained as an optional example only. It is not requir
 4. A configured Twilio phone number with inbound Voice and Messaging webhooks.
 5. Gemini API credentials and a Twilio account with ConversationRelay access.
 
-Keep the API and database in the same or nearby regions. Start with one API replica for the first real-phone validation. PostgreSQL-backed state and event polling support shared state across replicas, but do not scale until connection limits and WebSocket reconnect behavior have been load-tested.
+Keep the API and database in the same or nearby regions. Start with one API replica for the first real-phone validation. PostgreSQL-backed state, event polling, and one-time dashboard WebSocket tickets are shared across replicas. Raw dashboard tickets are stored only as SHA-256 hashes and consumed atomically, so the authentication request and WebSocket upgrade may land on different instances. Do not scale until connection limits and WebSocket reconnect behavior have been load-tested.
 
 ## Build and start
 

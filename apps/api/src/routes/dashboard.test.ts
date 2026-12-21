@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { createConnection } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import { GameEngine } from "../game-engine/index.js";
@@ -49,6 +51,46 @@ describe("dashboard authentication endpoint", () => {
     expect(accepted.headers["cache-control"]).toContain("no-store");
     expect(accepted.json()).toMatchObject({ expiresInSeconds: 30 });
     expect(typeof accepted.json<{ ticket: string }>().ticket).toBe("string");
+  });
+
+  it("rejects invalid dashboard WebSocket tickets before upgrading", async () => {
+    const engine = new GameEngine({
+      rules: { airlockSequence: "1973", powerCoreAnswer: "NOVA-7", navigationAnswer: "VECTOR B" }
+    });
+    engines.push(engine);
+    const app = await buildApp({ dashboard: { engine, accessToken: ACCESS_TOKEN } });
+    apps.push(app);
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    const port = Number(new URL(address).port);
+    const response = await new Promise<string>((resolve, reject) => {
+      const socket = createConnection({ host: "127.0.0.1", port });
+      let received = "";
+      const timeout = setTimeout(() => { socket.destroy(); reject(new Error("Dashboard handshake timed out")); }, 2_000);
+      socket.on("connect", () => {
+        socket.write([
+          "GET /dashboard/stream HTTP/1.1",
+          "Host: localhost",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          "Sec-WebSocket-Version: 13",
+          "Sec-WebSocket-Key: " + randomBytes(16).toString("base64"),
+          "Sec-WebSocket-Protocol: chronos.signal.v1, chronos.ticket.invalid",
+          "",
+          ""
+        ].join("\r\n"));
+      });
+      socket.on("data", (chunk) => {
+        received += chunk.toString("utf8");
+        if (received.includes("\r\n\r\n")) {
+          clearTimeout(timeout);
+          socket.destroy();
+          resolve(received);
+        }
+      });
+      socket.on("error", (error) => { clearTimeout(timeout); reject(error); });
+    });
+    expect(response.split("\r\n", 1)[0]).toMatch(/HTTP\/1\.1 401/);
+    expect(response).not.toContain("101 Switching Protocols");
   });
 
   it("rate-limits repeated authentication attempts from one IP", async () => {
