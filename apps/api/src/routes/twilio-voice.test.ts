@@ -6,7 +6,7 @@ import { buildApp } from "../app.js";
 import { GameEngine } from "../game-engine/index.js";
 import { createConversationRelayTwiML, parseRelayMessage } from "../twilio/conversation-relay.js";
 import { validateTwilioSignature } from "../twilio/signature.js";
-import { attachRelayDisconnectHandlers } from "./twilio-voice.js";
+import { attachRelayDisconnectHandlers, isCurrentRelay } from "./twilio-voice.js";
 
 const AUTH_TOKEN = "test-auth-token";
 const BASE_URL = "https://chronos.example.test";
@@ -154,6 +154,15 @@ describe("Twilio ConversationRelay adapter", () => {
     });
     expect(response.split("\r\n", 1)[0]).toMatch(/HTTP\/1\.1 403/);
     expect(response).not.toContain("101 Switching Protocols");
+  });
+
+  it("does not let an old relay socket disconnect a replacement session after reconnect", () => {
+    const previous = { callSid: "CA-reconnect", sessionId: "game-session" };
+    const replacement = { callSid: "CA-reconnect", sessionId: "game-session" };
+    const otherCall = { callSid: "CA-other", sessionId: "game-session" };
+    expect(isCurrentRelay(previous, replacement)).toBe(true);
+    expect(isCurrentRelay(previous, otherCall)).toBe(false);
+    expect(isCurrentRelay(previous, undefined)).toBe(false);
   });
 
   it("interrupts pending speech on relay close/error while preserving reconnectable game state", async () => {
