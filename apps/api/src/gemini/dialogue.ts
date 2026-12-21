@@ -231,6 +231,10 @@ export class GeminiDialogue {
       let buffer = "";
 
       const consumeEvent = (block: string): void => {
+        // A fetch implementation or already-buffered SSE chunk can still resolve
+        // after AbortController.abort(). Never emit stale speech to a replaced
+        // ConversationRelay turn or a call that has already ended.
+        if (controller.signal.aborted || generation !== session.generation || this.sessions.get(sessionId) !== session) return;
         const data = block.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
         if (!data || data === "[DONE]") return;
         let event: unknown;
@@ -241,18 +245,23 @@ export class GeminiDialogue {
         pending += delta;
         const sentence = pending.match(/^(.{1,100}?[.!?…]\s+)(.+)$/s);
         if (sentence) {
-          sendText(sentence[1]!, false);
+          if (!controller.signal.aborted && generation === session.generation && this.sessions.get(sessionId) === session) {
+            sendText(sentence[1]!, false);
+          }
           pending = sentence[2]!;
         } else if (pending.length >= 120) {
           const boundary = pending.lastIndexOf(" ", 90);
           const cut = Math.min(boundary >= 45 ? boundary + 1 : 90, pending.length - 1);
-          sendText(pending.slice(0, cut), false);
+          if (!controller.signal.aborted && generation === session.generation && this.sessions.get(sessionId) === session) {
+            sendText(pending.slice(0, cut), false);
+          }
           pending = pending.slice(cut);
         }
       };
 
       while (true) {
         const result = await reader.read();
+        if (controller.signal.aborted || generation !== session.generation || this.sessions.get(sessionId) !== session) break;
         buffer += decoder.decode(result.value, { stream: !result.done });
         const blocks = buffer.split(/\r?\n\r?\n/);
         buffer = blocks.pop() ?? "";
