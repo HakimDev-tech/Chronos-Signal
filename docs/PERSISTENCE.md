@@ -6,10 +6,11 @@ The production Twilio runtime requires a shared PostgreSQL database. Set `DATABA
 - `game_events`: append-only, ordered mission events used by telemetry consumers across replicas.
 - `twilio_session_bindings`: CallSid/session/phone-pair correlation with a bounded TTL and unique constraints.
 - `processed_sms`: atomic MessageSid reservations made in the same transaction as the corresponding game-state mutation, retained for 24 hours and pruned in bounded batches.
-- Expired SMS response cache entries and Twilio call bindings are pruned in bounded batches every 15 minutes.
+- Expired SMS response cache entries, Twilio call bindings, and unused dashboard tickets are pruned in bounded batches every 15 minutes.
 
 Event inserts acquire a transaction-scoped PostgreSQL advisory lock before allocating `game_events.id`. This serializes event-writer commits so a polling cursor cannot advance past an event that was assigned a lower sequence ID but committed later.
 - `twilio_sms_responses`: cached TwiML responses for provider retries.
+- `dashboard_tickets`: SHA-256 hashes of short-lived, one-time dashboard WebSocket tickets, shared across API replicas; raw tickets are never stored.
 
 Each state-changing engine command acquires a PostgreSQL row lock (`SELECT ... FOR UPDATE`), applies domain rules, persists the new snapshot and event rows, and commits as one transaction. The 165-second deadline is stored as an absolute timestamp; API replicas reconcile overdue sessions from PostgreSQL and every command/read also checks the deadline under the row lock. No local timer is authoritative in database mode.
 
