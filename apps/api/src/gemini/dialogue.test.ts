@@ -112,6 +112,8 @@ describe("GeminiDialogue", () => {
 
     await Promise.resolve();
     await Promise.resolve();
+    // The response is already available; only its body is delayed. This covers
+    // the race where cancellation cannot retract bytes already buffered by fetch.
     dialogue.interrupt("stream-interrupt-session");
     streamController.enqueue(new TextEncoder().encode("data: {\"delta\":{\"type\":\"text\",\"text\":\"Stale speech must never be played.\"}}\n\n"));
     streamController.close();
